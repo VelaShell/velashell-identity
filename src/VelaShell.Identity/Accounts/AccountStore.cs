@@ -229,10 +229,6 @@ public sealed partial class AccountStore(IMongoDatabase database, IOptions<Accou
     public async Task<SignInStatus> CheckPasswordAsync(IdentityAccount account, string password,
                                                        CancellationToken cancel = default)
     {
-        if (account.IsDisabled)
-        {
-            return SignInStatus.Disabled;
-        }
         if (account.LockoutEndsAt is { } until && until > DateTime.UtcNow)
         {
             return SignInStatus.LockedOut;
@@ -245,6 +241,13 @@ public sealed partial class AccountStore(IMongoDatabase database, IOptions<Accou
             return account.LockoutEndsAt is { } end && end > DateTime.UtcNow
                        ? SignInStatus.LockedOut
                        : SignInStatus.InvalidCredentials;
+        }
+
+        // "已停用"要在口令核对**之后**才说:先说的话,任何人随手敲个用户名就能知道
+        // 这个账号存在而且被停用了 —— 那是一条白送的枚举结果。
+        if (account.IsDisabled)
+        {
+            return SignInStatus.Disabled;
         }
 
         UpdateDefinition<IdentityAccount> update = Builders<IdentityAccount>.Update
@@ -281,6 +284,24 @@ public sealed partial class AccountStore(IMongoDatabase database, IOptions<Accou
             cancellationToken: cancel);
         account.SecurityStamp = stamp;
     }
+
+    /// <summary>
+    /// 账号不存在时也跑一遍同等代价的散列校验,结论永远是失败。
+    ///
+    /// PBKDF2 校验要几十毫秒,跳过它的话"用户名不存在"会比"口令错了"明显快一截 ——
+    /// 撞库脚本量一下响应时间就能筛出哪些用户名是真的,页面上的措辞再一致也没用。
+    /// </summary>
+    public void BurnPasswordCheck(string password) =>
+        _ = _hasher.VerifyHashedPassword(DummyAccount, DummyHash.Value, password ?? "");
+
+    private static readonly IdentityAccount DummyAccount = new()
+    {
+        UserName = "", NormalizedUserName = "", Email = "", NormalizedEmail = "", PasswordHash = ""
+    };
+
+    // 与真实账号同一套散列参数:迭代次数一致,耗时才一致。
+    private static readonly Lazy<string> DummyHash =
+        new(() => new PasswordHasher<IdentityAccount>().HashPassword(DummyAccount, Guid.NewGuid().ToString("N")));
 
     private async Task RegisterFailureAsync(IdentityAccount account, CancellationToken cancel)
     {

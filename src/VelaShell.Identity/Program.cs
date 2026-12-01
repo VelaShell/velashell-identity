@@ -1,9 +1,11 @@
 using System.Text.Encodings.Web;
+using System.Threading.RateLimiting;
 using System.Text.Unicode;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.WebEncoders;
 using MongoDB.Driver;
 using Serilog;
@@ -55,6 +57,28 @@ builder.Services.AddSingleton(provider => provider.GetRequiredService<IMongoClie
 builder.Services.AddScoped<AccountStore>();
 builder.Services.AddScoped<PasswordResetStore>();
 builder.Services.AddSingleton<EmailSender>();
+builder.Services.AddSingleton<ClientDirectory>();
+
+// ---- 账号表单限速(防撞库) ------------------------------------------------------
+// 只限 POST:看页面不该被限,而撞库脚本必须 POST 表单才能试一组口令。
+// 按来源 IP 分区 —— 前面的 UseForwardedHeaders 已经把反代转来的真实地址还原到 RemoteIpAddress 上。
+AccountOptions accountLimits = builder.Configuration.GetSection(AccountOptions.SectionName).Get<AccountOptions>() ?? new();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(AccountFormRateLimit.PolicyName, context =>
+        accountLimits.FormPostsPerMinutePerIp <= 0 || !HttpMethods.IsPost(context.Request.Method)
+            ? RateLimitPartition.GetNoLimiter("unlimited")
+            : RateLimitPartition.GetSlidingWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = accountLimits.FormPostsPerMinutePerIp,
+                    Window = TimeSpan.FromMinutes(1),
+                    SegmentsPerWindow = 6,
+                    QueueLimit = 0
+                }));
+});
 
 // ---- 签名与加密密钥 ----------------------------------------------------------
 // 在容器建好之前就要准备好:OpenIddict 的服务端配置需要密钥实例。
@@ -193,7 +217,15 @@ string[] browserOrigins = [.. server.Clients
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(browserOrigins).AllowAnyHeader().AllowAnyMethod()));
 
-builder.Services.AddRazorPages();
+builder.Services.AddRazorPages(options =>
+{
+    // 所有会核对或改写凭据的表单都挂同一条限速策略。改口令也在内:
+    // 一张被顺走的会话 cookie 不该能拿来无限次猜"当前口令"。
+    options.Conventions.AddFolderApplicationModelConvention("/Account",
+        model => model.EndpointMetadata.Add(new EnableRateLimitingAttribute(AccountFormRateLimit.PolicyName)));
+    options.Conventions.AddPageApplicationModelConvention("/Index",
+        model => model.EndpointMetadata.Add(new EnableRateLimitingAttribute(AccountFormRateLimit.PolicyName)));
+});
 builder.Services.AddProblemDetails();
 // 默认的 HTML 编码器会把所有非 ASCII 字符转成 &#x...; 实体。页面照样能看,但源码里全是转义,
 // 查问题时基本没法读。放开全部 Unicode 区段,让中文就是中文。
@@ -213,6 +245,7 @@ app.UseForwardedHeaders();
 app.UseStatusCodePagesWithReExecute("/error", "?code={0}");
 app.UseStaticFiles();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -222,3 +255,9 @@ app.MapConnectEndpoints();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
 await app.RunAsync();
+
+/// <summary>账号表单限速策略的名字。</summary>
+internal static class AccountFormRateLimit
+{
+    public const string PolicyName = "account-forms";
+}

@@ -1,0 +1,17 @@
+@model VelaShell.Identity.Options.ClientInfo
+@*
+    "继续前往 某应用(域名)"。正规的统一认证页都会写明这一句:用户在输口令之前,
+    应当能核对出"登录完要回到的是不是我刚才那个站"。名字与域名都来自服务端配置的白名单,
+    不来自请求参数(见 ClientDirectory.FromReturnUrl),伪造的授权请求在这里显示不出来。
+*@
+<div class="client-ctx">
+    <span class="client-ctx-mark">@(Model.DisplayName.Length > 0 ? Model.DisplayName[..1] : "?")</span>
+    <span class="client-ctx-text">
+        <span>继续前往</span>
+        <b>@Model.DisplayName</b>
+    </span>
+    @if (!string.IsNullOrEmpty(Model.Host))
+    {
+        <code class="client-ctx-host">@Model.Host</code>
+    }
+</div>

@@ -1,221 +1,288 @@
 @page "/"
 @model IndexModel
 @{
-    ViewData["Title"] = Model.Account is null ? "统一认证" : "账户";
-    // 没登录时沿用登录页那套左右分栏(要说清楚"这是谁");
-    // 登录之后这一页只是看信息 + 改口令,换成普通页面。
-    ViewData["Shell"] = Model.Account is null ? "split" : "page";
+    ViewData["Title"] = Model.Account is null ? "统一认证" : "账号中心";
+    // 没登录:与登录页同一张居中卡片,只给入口。登录之后:账号中心(顶栏 + 左侧导航 + 分区卡片)。
+    ViewData["Shell"] = Model.Account is null ? "auth" : "page";
 
     string displayName = Model.Account?.DisplayName ?? Model.Account?.UserName ?? "";
     string initials = displayName.Length > 0 ? displayName[..1].ToUpperInvariant() : "?";
-}
-
-@*
-    两个 section 都在顶层声明(Razor 不允许把 section 写进 if 里),内容各自按登录状态取舍。
-    布局那边会把当前外壳用不到的那个 IgnoreSection 掉 —— 声明了却没人渲染会直接抛异常。
-*@
-@section Aside {
-    @if (Model.Account is null)
-    {
-        <div class="aside-pitch">
-            <h2>VelaShell 统一认证</h2>
-            <p>插件市场的上传、评价与审核都用这里的账号。浏览和搜索不需要登录。</p>
-            <ul class="aside-points">
-                <li>
-                    <span class="mark">@await Html.PartialAsync("_Icon", "shield-check")</span>
-                    <span>
-                        <b>只签发有期限的访问令牌</b>
-                        <span>插件市场拿不到你的口令,也读不到这里的会话 cookie。</span>
-                    </span>
-                </li>
-                <li>
-                    <span class="mark">@await Html.PartialAsync("_Icon", "fingerprint")</span>
-                    <span>
-                        <b>登录后能看到自己的 sub</b>
-                        <span>部署方把它填进审核员名单,这个账号才进得了审核台。</span>
-                    </span>
-                </li>
-            </ul>
-        </div>
-    }
+    ClientInfo? primaryApp = Model.Apps.FirstOrDefault(static a => a.HomeUrl is not null);
 }
 
 @section TopbarActions {
     @if (Model.Account is not null)
     {
-        <a href="/">@await Html.PartialAsync("_Icon", "arrow-left") 返回插件市场</a>
-        <a href="/connect/endsession" class="danger-link">@await Html.PartialAsync("_Icon", "log-out") 退出登录</a>
+        @if (primaryApp is not null)
+        {
+            <a href="@primaryApp.HomeUrl">@await Html.PartialAsync("_Icon", "arrow-left") 返回 @primaryApp.DisplayName</a>
+        }
+        <span class="topbar-user">
+            <span class="avatar avatar-sm">@initials</span>
+            <span class="topbar-user-name">@displayName</span>
+        </span>
+        <a href="/connect/endsession" class="danger-link">@await Html.PartialAsync("_Icon", "log-out") 退出</a>
     }
 }
 
 @if (Model.Account is null)
 {
-    <h1>登录后继续</h1>
-    <p class="lede">这台设备上还没有会话。选一个入口开始。</p>
-    <p>
-        <a asp-page="/Account/Login">登录</a>
+    <div class="card-head">
+        <h1>VelaShell 统一认证</h1>
+        <p class="lede">一个账号,登录 VelaShell 的所有服务</p>
+    </div>
+
+    <div class="stack">
+        <a class="btn btn-primary btn-block" asp-page="/Account/Login">登录</a>
         @if (Model.AllowRegistration)
         {
-            <text> · <a asp-page="/Account/Register">注册一个账号</a></text>
+            <a class="btn btn-secondary btn-block" asp-page="/Account/Register">创建账号</a>
         }
-    </p>
+    </div>
+
+    @if (Model.Apps.Count > 0)
+    {
+        <div class="app-strip">
+            <span class="app-strip-title">使用此账号的服务</span>
+            <div class="app-strip-items">
+                @foreach (ClientInfo app in Model.Apps)
+                {
+                    @if (app.HomeUrl is not null)
+                    {
+                        <a class="app-pill" href="@app.HomeUrl">@app.DisplayName</a>
+                    }
+                    else
+                    {
+                        <span class="app-pill">@app.DisplayName</span>
+                    }
+                }
+            </div>
+        </div>
+    }
 }
 else
 {
-    <div class="account">
-        <div class="profile">
-            <div class="avatar">@initials</div>
-            <div>
-                <h1>@displayName</h1>
-                <div class="profile-sub">
-                    <code>@Model.Account.UserName</code>
-                    <span class="chip chip-ok">@await Html.PartialAsync("_Icon", "check") 已登录</span>
-                    <span>回到插件市场即可继续刚才的操作</span>
-                </div>
+    <div class="acct">
+        <aside class="acct-nav">
+            <div class="acct-nav-user">
+                <span class="avatar">@initials</span>
+                <span class="acct-nav-text">
+                    <b>@displayName</b>
+                    <span>@Model.Account.UserName</span>
+                </span>
             </div>
-        </div>
+            <nav>
+                <a href="#overview" class="is-active">@await Html.PartialAsync("_Icon", "user") 账号概览</a>
+                <a href="#profile">@await Html.PartialAsync("_Icon", "smile") 个人资料</a>
+                <a href="#security">@await Html.PartialAsync("_Icon", "lock") 登录与安全</a>
+                @if (Model.Apps.Count > 0)
+                {
+                    <a href="#apps">@await Html.PartialAsync("_Icon", "grid") 已接入的应用</a>
+                }
+                <a href="#developer">@await Html.PartialAsync("_Icon", "fingerprint") 身份标识</a>
+            </nav>
+        </aside>
 
-        <section class="section">
-            <h2 class="section-title">账号资料</h2>
+        <div class="acct-main">
+            <section class="card" id="overview">
+                <div class="overview">
+                    <span class="avatar avatar-lg">@initials</span>
+                    <div class="overview-text">
+                        <h1>@displayName</h1>
+                        <div class="overview-sub">
+                            <code>@Model.Account.UserName</code>
+                            <span class="chip chip-ok">@await Html.PartialAsync("_Icon", "check") 已登录</span>
+                            @if (string.IsNullOrEmpty(Model.Account.Email))
+                            {
+                                <span class="chip chip-warn">@await Html.PartialAsync("_Icon", "alert") 未绑定邮箱</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <ul class="kv">
+                    <li><span class="k">邮箱</span><span class="v">@(string.IsNullOrEmpty(Model.Account.Email) ? "未填写" : Model.Account.Email)</span></li>
+                    <li>
+                        <span class="k">注册时间</span>
+                        <span class="v"><time datetime="@Model.Account.CreatedAt.ToString("O")">@Model.Account.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC</time></span>
+                    </li>
+                    @if (Model.Account.LastLoginAt is { } lastLogin)
+                    {
+                        <li>
+                            <span class="k">最近登录</span>
+                            <span class="v"><time datetime="@lastLogin.ToString("O")">@lastLogin.ToString("yyyy-MM-dd HH:mm") UTC</time></span>
+                        </li>
+                    }
+                </ul>
+            </section>
 
-            @* 邮箱自 2026-09-01 起是必填。这里仍要判空:改必填之前建的老账号库里还是 null。 *@
-            @if (string.IsNullOrEmpty(Model.Account.Email))
-            {
-                <p class="notice warn">
-                    @await Html.PartialAsync("_Icon", "alert")
-                    <span>
-                        这个账号还没有邮箱 —— 它是你注册时还不需要填的年代留下的。
-                        <strong>补上之后才能自助找回口令</strong>,否则口令一丢只能找管理员重置。
-                    </span>
-                </p>
-            }
-            @if (!string.IsNullOrEmpty(Model.ProfileError))
-            {
-                <p class="notice error">
-                    @await Html.PartialAsync("_Icon", "alert")
-                    <span>@Model.ProfileError</span>
-                </p>
-            }
-            @if (Model.ProfileSaved)
-            {
-                <p class="notice ok">
-                    @await Html.PartialAsync("_Icon", "check")
-                    <span>资料已保存。改资料不影响登录状态,其它设备不会被登出。</span>
-                </p>
-            }
-
-            <form method="post" asp-page-handler="Profile">
-                <label>
-                    <span>用户名</span>
-                    <span class="control">
-                        @await Html.PartialAsync("_Icon", "user")
-                        <input value="@Model.Account.UserName" disabled />
-                    </span>
-                    <span class="hint">登录标识,注册后不能改 —— 它同时是别人认出你的名字</span>
-                </label>
-
-                <div class="two-col">
-                    <label>
-                        <span>显示名</span>
-                        <span class="control">
-                            @await Html.PartialAsync("_Icon", "smile")
-                            <input asp-for="ProfileDisplayName" autocomplete="nickname" placeholder="留空则显示用户名" />
-                        </span>
-                    </label>
-                    <label>
-                        <span>邮箱</span>
-                        <span class="control">
-                            @await Html.PartialAsync("_Icon", "mail")
-                            <input asp-for="ProfileEmail" type="email" autocomplete="email" required placeholder="you@example.com" />
-                        </span>
-                        <span class="hint">找回口令用,也可以代替用户名登录</span>
-                    </label>
+            <section class="card" id="profile">
+                <div class="card-title">
+                    <h2>个人资料</h2>
+                    <p>显示名会出现在插件页与评价里;邮箱用于找回口令,也可以代替用户名登录。</p>
                 </div>
 
-                <div class="actions-right">
-                    <span class="hint">邮箱在全站唯一。</span>
-                    <button type="submit">保存资料</button>
-                </div>
-            </form>
-        </section>
+                @* 邮箱自 2026-09-01 起是必填。这里仍要判空:改必填之前建的老账号库里还是 null。 *@
+                @if (string.IsNullOrEmpty(Model.Account.Email))
+                {
+                    <p class="notice warn">
+                        @await Html.PartialAsync("_Icon", "alert")
+                        <span>这个账号还没有邮箱。<strong>补上之后才能自助找回口令</strong>,否则口令一丢只能找管理员重置。</span>
+                    </p>
+                }
+                @if (!string.IsNullOrEmpty(Model.ProfileError))
+                {
+                    <p class="notice error" role="alert">
+                        @await Html.PartialAsync("_Icon", "alert")
+                        <span>@Model.ProfileError</span>
+                    </p>
+                }
+                @if (Model.ProfileSaved)
+                {
+                    <p class="notice ok">
+                        @await Html.PartialAsync("_Icon", "check")
+                        <span>资料已保存。改资料不影响登录状态,其它设备不会被登出。</span>
+                    </p>
+                }
 
-        <section class="section">
-            <div class="sub-box">
-                <div class="sub-head">
-                    <span>@await Html.PartialAsync("_Icon", "fingerprint") 你的身份标识(sub)</span>
-                    <button type="button" class="copy-btn" data-copy="@Model.Account.Id">
+                <form method="post" asp-page-handler="Profile" data-submit-once>
+                    <div class="field">
+                        <div class="field-head"><label for="acct-username">用户名</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "user")
+                            <input id="acct-username" type="text" value="@Model.Account.UserName" disabled />
+                        </div>
+                        <span class="hint">登录标识,注册后不能修改</span>
+                    </div>
+
+                    <div class="two-col">
+                        <div class="field">
+                            <div class="field-head"><label asp-for="ProfileDisplayName">显示名</label></div>
+                            <div class="control">
+                                @await Html.PartialAsync("_Icon", "smile")
+                                <input asp-for="ProfileDisplayName" type="text" autocomplete="nickname" maxlength="64" placeholder="留空则显示用户名" />
+                            </div>
+                        </div>
+                        <div class="field">
+                            <div class="field-head"><label asp-for="ProfileEmail">邮箱</label></div>
+                            <div class="control">
+                                @await Html.PartialAsync("_Icon", "mail")
+                                <input asp-for="ProfileEmail" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required
+                                       placeholder="name@example.com" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card-actions">
+                        <span class="hint">邮箱在全站唯一。</span>
+                        <button type="submit" class="btn btn-primary" data-busy-text="正在保存…">保存资料</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card" id="security">
+                <div class="card-title">
+                    <h2>修改口令</h2>
+                    <p>
+                        改口令后,其它设备会在下一次操作时被登出,它们手上的刷新令牌立刻失效;
+                        已经签发的访问令牌最长还能再用 @Model.AccessTokenLifetime.TotalMinutes 分钟。当前这台设备保持登录。
+                    </p>
+                </div>
+
+                @if (!string.IsNullOrEmpty(Model.Error))
+                {
+                    <p class="notice error" role="alert">
+                        @await Html.PartialAsync("_Icon", "alert")
+                        <span>@Model.Error</span>
+                    </p>
+                }
+                @if (Model.PasswordChanged)
+                {
+                    <p class="notice ok">
+                        @await Html.PartialAsync("_Icon", "check")
+                        <span>口令已更新,其它设备上的会话与刷新令牌均已失效。</span>
+                    </p>
+                }
+
+                <form method="post" asp-page-handler="Password" data-submit-once>
+                    <div class="field">
+                        <div class="field-head"><label asp-for="CurrentPassword">当前口令</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "lock")
+                            <input asp-for="CurrentPassword" type="password" autocomplete="current-password" required placeholder="请输入当前口令"
+                                   data-caps-warn />
+                            <button type="button" class="reveal" data-reveal="@Html.IdFor(m => m.CurrentPassword)" aria-label="显示口令">
+                                @await Html.PartialAsync("_Icon", "eye")
+                            </button>
+                        </div>
+                        <span class="caps-hint" hidden>@await Html.PartialAsync("_Icon", "alert") 大写锁定已开启</span>
+                    </div>
+
+                    <div class="field">
+                        <div class="field-head"><label asp-for="NewPassword">新口令</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "key")
+                            <input asp-for="NewPassword" type="password" autocomplete="new-password" required
+                                   placeholder="至少 @Model.MinimumPasswordLength 位" data-caps-warn />
+                            <button type="button" class="reveal" data-reveal="@Html.IdFor(m => m.NewPassword)" aria-label="显示口令">
+                                @await Html.PartialAsync("_Icon", "eye")
+                            </button>
+                        </div>
+                        <span class="caps-hint" hidden>@await Html.PartialAsync("_Icon", "alert") 大写锁定已开启</span>
+                    </div>
+
+                    @* 强度条只判断长度与字符类别这几条能自己判断的;真正的口令策略在服务端。 *@
+                    <div class="strength" data-score="0" data-strength-for="@Html.IdFor(m => m.NewPassword)"
+                         data-strength-min="@Model.MinimumPasswordLength"></div>
+
+                    <div class="card-actions">
+                        <a asp-page="/Account/ForgotPassword" class="hint">忘记当前口令?</a>
+                        <button type="submit" class="btn btn-primary" data-busy-text="正在修改…">修改口令</button>
+                    </div>
+                </form>
+            </section>
+
+            @if (Model.Apps.Count > 0)
+            {
+                <section class="card" id="apps">
+                    <div class="card-title">
+                        <h2>已接入的应用</h2>
+                        <p>这些服务通过统一认证登录,它们只拿得到有期限的访问令牌,拿不到你的口令。</p>
+                    </div>
+                    <ul class="app-list">
+                        @foreach (ClientInfo app in Model.Apps)
+                        {
+                            <li>
+                                <span class="app-mark">@(app.DisplayName.Length > 0 ? app.DisplayName[..1] : "?")</span>
+                                <span class="app-text">
+                                    <b>@app.DisplayName</b>
+                                    <span>@(app.Host ?? app.ClientId)</span>
+                                </span>
+                                @if (app.HomeUrl is not null)
+                                {
+                                    <a class="btn btn-secondary btn-sm" href="@app.HomeUrl">打开 @await Html.PartialAsync("_Icon", "external")</a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+
+            <section class="card" id="developer">
+                <div class="card-title">
+                    <h2>身份标识(sub)</h2>
+                    <p>
+                        下游服务用它认出你。部署方把它填进各服务自己的名单(如插件市场的
+                        <code>Auth__ModeratorSubjects__0</code>),这个账号才有对应的管理权限 ——
+                        权限由各服务自行决定,不由认证服务决定。
+                    </p>
+                </div>
+                <div class="sub-row">
+                    <code class="sub-value">@Model.Account.Id</code>
+                    <button type="button" class="btn btn-secondary btn-sm" data-copy="@Model.Account.Id">
                         @await Html.PartialAsync("_Icon", "copy")<span>复制</span>
                     </button>
                 </div>
-                <div class="sub-value">@Model.Account.Id</div>
-                <p class="sub-note">
-                    把这串 sub 填进市场 API 的 <code>Auth__ModeratorSubjects__0</code>(compose 里的
-                    <code>MODERATOR_SUBJECT</code>),这个账号就能进审核台 ——
-                    审核员是市场自己的概念,不由认证服务决定。
-                </p>
-            </div>
-        </section>
-
-        <section class="section">
-            <h2 class="section-title">修改口令</h2>
-
-            @if (!string.IsNullOrEmpty(Model.Error))
-            {
-                <p class="notice error">
-                    @await Html.PartialAsync("_Icon", "alert")
-                    <span>@Model.Error</span>
-                </p>
-            }
-            @if (Model.PasswordChanged)
-            {
-                <p class="notice ok">
-                    @await Html.PartialAsync("_Icon", "check")
-                    <span>
-                        口令已更新。其它设备会在下一次操作时被登出,它们手上的刷新令牌也已失效;
-                        但<strong>已经签发的访问令牌切不掉</strong>,最长还能再用 @Model.AccessTokenLifetime.TotalMinutes 分钟。
-                    </span>
-                </p>
-            }
-
-            <form method="post" asp-page-handler="Password">
-                <label>
-                    <span>当前口令</span>
-                    <span class="control">
-                        @await Html.PartialAsync("_Icon", "lock")
-                        <input asp-for="CurrentPassword" type="password" autocomplete="current-password" required placeholder="••••••••" />
-                        <button type="button" class="reveal" data-reveal="@Html.IdFor(m => m.CurrentPassword)" aria-label="显示口令">
-                            @await Html.PartialAsync("_Icon", "eye")
-                        </button>
-                    </span>
-                </label>
-
-                <label>
-                    <span>新口令</span>
-                    <span class="control">
-                        @await Html.PartialAsync("_Icon", "key")
-                        <input asp-for="NewPassword" type="password" autocomplete="new-password" required placeholder="••••••••" />
-                        <button type="button" class="reveal" data-reveal="@Html.IdFor(m => m.NewPassword)" aria-label="显示口令">
-                            @await Html.PartialAsync("_Icon", "eye")
-                        </button>
-                    </span>
-                </label>
-
-                @* 强度条只判断长度与字符类别这几条能自己判断的;真正的口令策略在服务端。 *@
-                <div class="strength" data-score="0" data-strength-for="@Html.IdFor(m => m.NewPassword)"></div>
-
-                <p class="notice warn">
-                    @await Html.PartialAsync("_Icon", "alert")
-                    <span>
-                        改掉口令后,其它设备会在下一次操作时被登出,它们手上的刷新令牌立刻失效;
-                        但已经签发的访问令牌切不掉,最长还能再用 @Model.AccessTokenLifetime.TotalMinutes 分钟。
-                    </span>
-                </p>
-
-                <div class="actions-right">
-                    <span class="hint">改完不会退出当前这台设备。</span>
-                    <button type="submit">修改口令</button>
-                </div>
-            </form>
-        </section>
+            </section>
+        </div>
     </div>
 }
