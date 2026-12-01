@@ -154,25 +154,144 @@
     node.textContent = date.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
   });
 
-  /* ---- 账号中心左侧导航:跟着滚动高亮当前分区 ---------------------------------- */
+  /* ---- 账号中心左侧导航:跟着滚动高亮当前分区 ----------------------------------
+     以前用 IntersectionObserver 盯着视口上部那一条带:页面滚到底之后,最后一两个分区
+     永远进不了那条带,点了导航也不高亮。现在分两种情况:
+       · 点了导航:直接高亮被点的那一项,并"钉住"它,滚动动画途中不改;
+         直到用户自己动手滚(滚轮、触摸、按键)才松开。
+       · 自己滚:取顶部落在视口上方 30% 以内的最后一个分区;已经滚到底,就是最后一个分区。 */
   var navLinks = Array.prototype.slice.call(document.querySelectorAll('.acct-nav nav a[href^="#"]'));
-  if (navLinks.length && 'IntersectionObserver' in window) {
-    var setActive = function (id) {
-      navLinks.forEach(function (link) {
-        link.classList.toggle('is-active', link.getAttribute('href') === '#' + id);
+  var navItems = navLinks
+    .map(function (link) {
+      return { link: link, section: document.getElementById(link.getAttribute('href').slice(1)) };
+    })
+    .filter(function (item) {
+      return item.section;
+    });
+  if (navItems.length) {
+    var pinned = null;
+    var setActive = function (section) {
+      navItems.forEach(function (item) {
+        item.link.classList.toggle('is-active', item.section === section);
       });
     };
-    var observer = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          if (entry.isIntersecting) setActive(entry.target.id);
+    var sync = function () {
+      if (pinned) return;
+      var doc = document.documentElement;
+      var current = navItems[0].section;
+      if (window.innerHeight + window.scrollY >= doc.scrollHeight - 2) {
+        current = navItems[navItems.length - 1].section;
+      } else {
+        var line = window.innerHeight * 0.3;
+        navItems.forEach(function (item) {
+          if (item.section.getBoundingClientRect().top <= line) current = item.section;
+        });
+      }
+      setActive(current);
+    };
+    var scheduled = false;
+    window.addEventListener(
+      'scroll',
+      function () {
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(function () {
+          scheduled = false;
+          sync();
         });
       },
-      { rootMargin: '-20% 0px -70% 0px' }
+      { passive: true }
     );
-    navLinks.forEach(function (link) {
-      var section = document.getElementById(link.getAttribute('href').slice(1));
-      if (section) observer.observe(section);
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (type) {
+      window.addEventListener(
+        type,
+        function () {
+          pinned = null;
+        },
+        { passive: true }
+      );
     });
+    navItems.forEach(function (item) {
+      // mousedown/keydown 先松开、click 再钉住:点导航本身不会被当成"用户自己动手滚"。
+      item.link.addEventListener('click', function () {
+        pinned = item.section;
+        setActive(item.section);
+      });
+    });
+    var initial = location.hash
+      ? navItems.filter(function (item) {
+          return '#' + item.section.id === location.hash;
+        })[0]
+      : null;
+    if (initial) {
+      pinned = initial.section;
+      setActive(initial.section);
+    } else {
+      sync();
+    }
   }
+
+  /* ---- 危险操作二次确认(移除应用、停用账号、恢复默认) ------------------------ */
+  document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    form.addEventListener('submit', function (event) {
+      if (!window.confirm(form.getAttribute('data-confirm'))) event.preventDefault();
+    });
+  });
+
+  /* ---- 头像:在浏览器里居中裁成 256×256 再传 ------------------------------------
+     原图动辄几 MB,而头像只会以几十像素显示。先在本地裁好,上传的只有十几 KB,
+     服务端的大小与尺寸上限也就基本碰不到。浏览器不支持(或图解不开)时原样上传,
+     由服务端给出明确的错误。选好即提交,省掉一次"再点保存"。 */
+  document.querySelectorAll('input[type="file"][data-avatar-input]').forEach(function (input) {
+    var form = input.form;
+    var preview = document.getElementById(input.getAttribute('data-avatar-preview') || '');
+    var submit = form ? form.querySelector('[data-avatar-submit]') : null;
+    if (!form || !window.createImageBitmap || !window.DataTransfer) return;
+    if (submit) submit.hidden = true;
+
+    var send = function () {
+      if (typeof form.requestSubmit === 'function') form.requestSubmit(submit || undefined);
+      else form.submit();
+    };
+
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      createImageBitmap(file).then(
+        function (bitmap) {
+          var size = 256;
+          var side = Math.min(bitmap.width, bitmap.height);
+          var canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          canvas
+            .getContext('2d')
+            .drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size);
+          // 不支持编码 WebP 的浏览器会按规范退回 PNG,服务端两种都认。
+          canvas.toBlob(
+            function (blob) {
+              if (!blob) return send();
+              var ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png';
+              var transfer = new DataTransfer();
+              transfer.items.add(new File([blob], 'avatar.' + ext, { type: blob.type }));
+              input.files = transfer.files;
+              if (preview) {
+                var img = new Image();
+                img.alt = '';
+                img.src = URL.createObjectURL(blob);
+                preview.textContent = '';
+                preview.appendChild(img);
+              }
+              send();
+            },
+            'image/webp',
+            0.9
+          );
+        },
+        function () {
+          send();
+        }
+      );
+    });
+  });
 })();

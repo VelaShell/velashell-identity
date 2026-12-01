@@ -1,0 +1,23 @@
+@model VelaShell.Identity.Pages.Admin.AdminShellView
+@*
+    后台左侧导航。设置页上用页内锚点(滚动时跟着高亮),别的页上同样几项指回设置页的对应分区。
+*@
+@{
+    string prefix = Model.Active == "settings" ? "" : "/admin";
+}
+<aside class="acct-nav">
+    <div class="acct-nav-user">
+        @await Html.PartialAsync("_Avatar", AvatarView.Of(Model.Operator))
+        <span class="acct-nav-text">
+            <b>管理后台</b>
+            <span>@Model.Operator.UserName</span>
+        </span>
+    </div>
+    <nav>
+        <a href="@(prefix)#mail" class="@(Model.Active == "settings" ? "is-active" : null)">@await Html.PartialAsync("_Icon", "mail") 发信设置</a>
+        <a href="@(prefix)#registration">@await Html.PartialAsync("_Icon", "key") 注册与口令</a>
+        <a href="@(prefix)#protection">@await Html.PartialAsync("_Icon", "shield") 防爆破</a>
+        <a href="/admin/users" class="@(Model.Active == "users" ? "is-active" : null)">@await Html.PartialAsync("_Icon", "users") 用户管理</a>
+        <a href="/" class="acct-nav-admin">@await Html.PartialAsync("_Icon", "arrow-left") 返回账号中心</a>
+    </nav>
+</aside>

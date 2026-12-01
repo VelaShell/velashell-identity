@@ -6,16 +6,19 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.WebEncoders;
 using MongoDB.Driver;
 using Serilog;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using VelaShell.Identity.Accounts;
+using VelaShell.Identity.Captcha;
 using VelaShell.Identity.Endpoints;
 using VelaShell.Identity.Mail;
 using VelaShell.Identity.Options;
 using VelaShell.Identity.Security;
 using VelaShell.Identity.Seeding;
+using VelaShell.Identity.Settings;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -32,6 +35,18 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 builder.Services.Configure<AccountOptions>(builder.Configuration.GetSection(AccountOptions.SectionName));
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection(MailOptions.SectionName));
+builder.Services.Configure<AdminOptions>(builder.Configuration.GetSection(AdminOptions.SectionName));
+// 管理后台保存的设置叠加在 Mail / Accounts 两节上,保存即生效(见 SettingsStore 的说明)。
+// 读这两节的地方一律用 IOptionsMonitor —— IOptions 是启动时的快照,看不到后台的修改。
+builder.Services.AddSingleton<SettingsStore>();
+builder.Services.AddSingleton<IPostConfigureOptions<MailOptions>, SettingsOverrides>();
+builder.Services.AddSingleton<IPostConfigureOptions<AccountOptions>, SettingsOverrides>();
+builder.Services.AddSingleton<IOptionsChangeTokenSource<MailOptions>, SettingsChangeTokenSource<MailOptions>>();
+builder.Services.AddSingleton<IOptionsChangeTokenSource<AccountOptions>, SettingsChangeTokenSource<AccountOptions>>();
+builder.Services.Configure<CaptchaOptions>(builder.Configuration.GetSection(CaptchaOptions.SectionName));
+builder.Services.AddSingleton<IPostConfigureOptions<CaptchaOptions>, SettingsOverrides>();
+builder.Services.AddSingleton<IOptionsChangeTokenSource<CaptchaOptions>, SettingsChangeTokenSource<CaptchaOptions>>();
+builder.Services.AddHostedService<SettingsSyncWorker>();
 IdentityServerOptions server = builder.Configuration.GetSection(IdentityServerOptions.SectionName)
                                       .Get<IdentityServerOptions>() ?? new();
 
@@ -58,26 +73,47 @@ builder.Services.AddScoped<AccountStore>();
 builder.Services.AddScoped<PasswordResetStore>();
 builder.Services.AddSingleton<EmailSender>();
 builder.Services.AddSingleton<ClientDirectory>();
+builder.Services.AddSingleton<AdminDirectory>();
+builder.Services.AddScoped<AvatarStore>();
+builder.Services.AddScoped<AppGrants>();
+builder.Services.AddSingleton<HashWx>();
+builder.Services.AddScoped<CaptchaStore>();
+builder.Services.AddScoped<CaptchaService>();
 
 // ---- 账号表单限速(防撞库) ------------------------------------------------------
 // 只限 POST:看页面不该被限,而撞库脚本必须 POST 表单才能试一组口令。
 // 按来源 IP 分区 —— 前面的 UseForwardedHeaders 已经把反代转来的真实地址还原到 RemoteIpAddress 上。
-AccountOptions accountLimits = builder.Configuration.GetSection(AccountOptions.SectionName).Get<AccountOptions>() ?? new();
+// 上限每次请求现取:它能在管理后台改。分区键带上上限值,改了之后新请求落进按新上限建的限速器。
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy(AccountFormRateLimit.PolicyName, context =>
-        accountLimits.FormPostsPerMinutePerIp <= 0 || !HttpMethods.IsPost(context.Request.Method)
+    {
+        int limit = context.RequestServices.GetRequiredService<IOptionsMonitor<AccountOptions>>().CurrentValue.FormPostsPerMinutePerIp;
+        return limit <= 0 || !HttpMethods.IsPost(context.Request.Method)
             ? RateLimitPartition.GetNoLimiter("unlimited")
             : RateLimitPartition.GetSlidingWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                $"{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}|{limit}",
                 _ => new SlidingWindowRateLimiterOptions
                 {
-                    PermitLimit = accountLimits.FormPostsPerMinutePerIp,
+                    PermitLimit = limit,
                     Window = TimeSpan.FromMinutes(1),
                     SegmentsPerWindow = 6,
                     QueueLimit = 0
-                }));
+                });
+    });
+    // 验证组件的取题与兑换。正常一次表单提交是两次请求(取题 + 兑换),再加上过期前的自动重取;
+    // 每分钟 60 次给足了重试的余量,又不至于让人拿它无限白嫖签发。
+    options.AddPolicy(CaptchaEndpoints.RateLimitPolicy, context =>
+        RateLimitPartition.GetSlidingWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueLimit = 0
+            }));
 });
 
 // ---- 签名与加密密钥 ----------------------------------------------------------
@@ -225,6 +261,11 @@ builder.Services.AddRazorPages(options =>
         model => model.EndpointMetadata.Add(new EnableRateLimitingAttribute(AccountFormRateLimit.PolicyName)));
     options.Conventions.AddPageApplicationModelConvention("/Index",
         model => model.EndpointMetadata.Add(new EnableRateLimitingAttribute(AccountFormRateLimit.PolicyName)));
+    // 管理后台:没登录的先去登录;登录了但不在 Admin:Subjects 里的,由 AdminPageModel 回 404。
+    // 同样挂限速 —— 「发测试信」是能往任意地址发信的按钮。
+    options.Conventions.AuthorizeFolder("/Admin");
+    options.Conventions.AddFolderApplicationModelConvention("/Admin",
+        model => model.EndpointMetadata.Add(new EnableRateLimitingAttribute(AccountFormRateLimit.PolicyName)));
 });
 builder.Services.AddProblemDetails();
 // 默认的 HTML 编码器会把所有非 ASCII 字符转成 &#x...; 实体。页面照样能看,但源码里全是转义,
@@ -252,6 +293,8 @@ app.UseAuthorization();
 
 app.MapRazorPages();
 app.MapConnectEndpoints();
+app.MapAvatarEndpoints();
+app.MapCaptchaEndpoints();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
 await app.RunAsync();

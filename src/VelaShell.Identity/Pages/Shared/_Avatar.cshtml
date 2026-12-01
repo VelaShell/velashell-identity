@@ -1,0 +1,9 @@
+@model AvatarView
+<span class="avatar @Model.Size" id="@Model.Id">@if (Model.Url is not null)
+    {
+        <img src="@Model.Url" alt="" />
+    }
+    else
+    {
+        @Model.Initials
+    }</span>

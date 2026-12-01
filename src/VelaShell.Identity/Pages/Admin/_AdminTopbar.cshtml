@@ -1,0 +1,7 @@
+@model IdentityAccount
+<a href="/">@await Html.PartialAsync("_Icon", "arrow-left") 账号中心</a>
+<span class="topbar-user">
+    @await Html.PartialAsync("_Avatar", AvatarView.Of(Model, "avatar-sm"))
+    <span class="topbar-user-name">@(Model.DisplayName ?? Model.UserName)</span>
+</span>
+<a href="/connect/endsession" class="danger-link">@await Html.PartialAsync("_Icon", "log-out") 退出</a>

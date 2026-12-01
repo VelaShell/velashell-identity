@@ -6,7 +6,6 @@
     ViewData["Shell"] = Model.Account is null ? "auth" : "page";
 
     string displayName = Model.Account?.DisplayName ?? Model.Account?.UserName ?? "";
-    string initials = displayName.Length > 0 ? displayName[..1].ToUpperInvariant() : "?";
     ClientInfo? primaryApp = Model.Apps.FirstOrDefault(static a => a.HomeUrl is not null);
 }
 
@@ -18,7 +17,7 @@
             <a href="@primaryApp.HomeUrl">@await Html.PartialAsync("_Icon", "arrow-left") 返回 @primaryApp.DisplayName</a>
         }
         <span class="topbar-user">
-            <span class="avatar avatar-sm">@initials</span>
+            @await Html.PartialAsync("_Avatar", AvatarView.Of(Model.Account, "avatar-sm"))
             <span class="topbar-user-name">@displayName</span>
         </span>
         <a href="/connect/endsession" class="danger-link">@await Html.PartialAsync("_Icon", "log-out") 退出</a>
@@ -65,7 +64,7 @@ else
     <div class="acct">
         <aside class="acct-nav">
             <div class="acct-nav-user">
-                <span class="avatar">@initials</span>
+                @await Html.PartialAsync("_Avatar", AvatarView.Of(Model.Account))
                 <span class="acct-nav-text">
                     <b>@displayName</b>
                     <span>@Model.Account.UserName</span>
@@ -75,18 +74,19 @@ else
                 <a href="#overview" class="is-active">@await Html.PartialAsync("_Icon", "user") 账号概览</a>
                 <a href="#profile">@await Html.PartialAsync("_Icon", "smile") 个人资料</a>
                 <a href="#security">@await Html.PartialAsync("_Icon", "lock") 登录与安全</a>
-                @if (Model.Apps.Count > 0)
-                {
-                    <a href="#apps">@await Html.PartialAsync("_Icon", "grid") 已接入的应用</a>
-                }
+                <a href="#apps">@await Html.PartialAsync("_Icon", "grid") 已接入的应用</a>
                 <a href="#developer">@await Html.PartialAsync("_Icon", "fingerprint") 身份标识</a>
+                @if (Model.IsAdmin)
+                {
+                    <a href="/admin" class="acct-nav-admin">@await Html.PartialAsync("_Icon", "settings") 管理后台</a>
+                }
             </nav>
         </aside>
 
         <div class="acct-main">
             <section class="card" id="overview">
                 <div class="overview">
-                    <span class="avatar avatar-lg">@initials</span>
+                    @await Html.PartialAsync("_Avatar", AvatarView.Of(Model.Account, "avatar-lg"))
                     <div class="overview-text">
                         <h1>@displayName</h1>
                         <div class="overview-sub">
@@ -118,7 +118,45 @@ else
             <section class="card" id="profile">
                 <div class="card-title">
                     <h2>个人资料</h2>
-                    <p>显示名会出现在插件页与评价里;邮箱用于找回口令,也可以代替用户名登录。</p>
+                    <p>显示名与头像会出现在插件页与评价里;邮箱用于找回口令,也可以代替用户名登录。</p>
+                </div>
+
+                @if (!string.IsNullOrEmpty(Model.AvatarError))
+                {
+                    <p class="notice error" role="alert">
+                        @await Html.PartialAsync("_Icon", "alert")
+                        <span>@Model.AvatarError</span>
+                    </p>
+                }
+                @if (!string.IsNullOrEmpty(Model.AvatarMessage))
+                {
+                    <p class="notice ok">
+                        @await Html.PartialAsync("_Icon", "check")
+                        <span>@Model.AvatarMessage</span>
+                    </p>
+                }
+
+                @* 选图之后,脚本会在浏览器里把它居中裁成 256×256 再传,一张只有十几 KB;
+                   没有脚本时原图直接上传,由服务端按大小与尺寸上限把关。 *@
+                <div class="avatar-edit">
+                    @await Html.PartialAsync("_Avatar", AvatarView.Of(Model.Account, "avatar-lg", "avatar-preview"))
+                    <div class="avatar-edit-body">
+                        <form method="post" asp-page-handler="Avatar" enctype="multipart/form-data" class="avatar-edit-actions" data-submit-once>
+                            <label class="btn btn-secondary btn-sm file-pick">
+                                @await Html.PartialAsync("_Icon", "upload") 选择图片
+                                <input type="file" name="AvatarFile" accept="image/png,image/jpeg,image/webp,image/gif" required
+                                       data-avatar-input data-avatar-preview="avatar-preview" />
+                            </label>
+                            <button type="submit" class="btn btn-primary btn-sm" data-busy-text="正在上传…" data-avatar-submit>保存头像</button>
+                        </form>
+                        @if (Model.Account.AvatarVersion is not null)
+                        {
+                            <form method="post" asp-page-handler="AvatarRemove" class="avatar-edit-actions">
+                                <button type="submit" class="btn btn-secondary btn-sm">@await Html.PartialAsync("_Icon", "trash") 移除</button>
+                            </form>
+                        }
+                        <span class="hint">PNG、JPEG 或 WebP,不超过 @Model.AvatarMaxKilobytes KB。会被裁成正方形。</span>
+                    </div>
                 </div>
 
                 @* 邮箱自 2026-09-01 起是必填。这里仍要判空:改必填之前建的老账号库里还是 null。 *@
@@ -241,31 +279,72 @@ else
                 </form>
             </section>
 
-            @if (Model.Apps.Count > 0)
-            {
-                <section class="card" id="apps">
-                    <div class="card-title">
-                        <h2>已接入的应用</h2>
-                        <p>这些服务通过统一认证登录,它们只拿得到有期限的访问令牌,拿不到你的口令。</p>
-                    </div>
+            <section class="card" id="apps">
+                <div class="card-title">
+                    <h2>已接入的应用</h2>
+                    <p>
+                        这些服务用你的账号登录过,它们只拿得到有期限的访问令牌,拿不到你的口令。
+                        移除后,该应用在下一次刷新登录状态时会要求你重新登录。
+                    </p>
+                </div>
+
+                @if (!string.IsNullOrEmpty(Model.AppsMessage))
+                {
+                    <p class="notice ok">
+                        @await Html.PartialAsync("_Icon", "check")
+                        <span>@Model.AppsMessage</span>
+                    </p>
+                }
+
+                @if (Model.ConnectedApps.Count == 0)
+                {
+                    <p class="empty">还没有应用通过这个账号登录过。</p>
+                }
+                else
+                {
                     <ul class="app-list">
-                        @foreach (ClientInfo app in Model.Apps)
+                        @foreach (ConnectedApp connected in Model.ConnectedApps)
                         {
+                            ClientInfo app = connected.Client;
                             <li>
                                 <span class="app-mark">@(app.DisplayName.Length > 0 ? app.DisplayName[..1] : "?")</span>
                                 <span class="app-text">
                                     <b>@app.DisplayName</b>
-                                    <span>@(app.Host ?? app.ClientId)</span>
+                                    <span>
+                                        @(app.Host ?? app.ClientId)
+                                        @if (connected.AuthorizedAt is { } at)
+                                        {
+                                            <text> · 授权于 </text><time datetime="@at.ToString("O")">@at.ToString("yyyy-MM-dd HH:mm") UTC</time>
+                                        }
+                                    </span>
                                 </span>
                                 @if (app.HomeUrl is not null)
                                 {
                                     <a class="btn btn-secondary btn-sm" href="@app.HomeUrl">打开 @await Html.PartialAsync("_Icon", "external")</a>
                                 }
+                                <form method="post" asp-page-handler="RevokeApp"
+                                      data-confirm="确定移除 @app.DisplayName 吗?它在下一次刷新登录状态时会要求你重新登录。">
+                                    <input type="hidden" name="clientId" value="@app.ClientId" />
+                                    <button type="submit" class="btn btn-danger btn-sm">移除</button>
+                                </form>
                             </li>
                         }
                     </ul>
-                </section>
-            }
+                }
+
+                @if (Model.OtherApps.Any())
+                {
+                    <div class="app-strip app-strip-inline">
+                        <span class="app-strip-title">也可以用这个账号登录</span>
+                        <div class="app-strip-items">
+                            @foreach (ClientInfo app in Model.OtherApps)
+                            {
+                                <a class="app-pill" href="@app.HomeUrl">@app.DisplayName</a>
+                            }
+                        </div>
+                    </div>
+                }
+            </section>
 
             <section class="card" id="developer">
                 <div class="card-title">

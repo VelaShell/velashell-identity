@@ -60,6 +60,14 @@ public sealed class IdentityAccount
     /// <summary>显示名,进入令牌的 <c>name</c> 声明。留空时退回用户名。</summary>
     public string? DisplayName { get; set; }
 
+    /// <summary>
+    /// 头像版本号。为空表示没传过头像(页面显示首字母)。
+    ///
+    /// 图片本身在 <c>avatars</c> 集合里(见 <see cref="AvatarStore" />),这里只放一个随每次上传变化的短串:
+    /// 它拼进头像地址的查询串,于是头像可以被浏览器与下游**永久缓存**,换了图地址就变。
+    /// </summary>
+    public string? AvatarVersion { get; set; }
+
     /// <summary>口令散列(PBKDF2,由 <see cref="Microsoft.AspNetCore.Identity.PasswordHasher{TUser}" /> 产生)。</summary>
     public required string PasswordHash { get; set; }
 

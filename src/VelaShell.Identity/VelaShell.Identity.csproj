@@ -50,6 +50,7 @@
     <PackageReference Include="MailKit" />
     <PackageReference Include="MongoDB.Driver" />
     <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Wasmtime" />
   </ItemGroup>
 
 </Project>

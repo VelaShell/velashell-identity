@@ -531,6 +531,23 @@ a.app-pill:hover {
   min-width: 0;
 }
 
+/* 人机验证组件:铺满表单宽度,配色跟着本站的主题变量走(深色模式自动跟随)。 */
+.captcha-field cap-widget {
+  display: block;
+  --cap-widget-width: 100%;
+  --cap-widget-height: 52px;
+  --cap-background: var(--surface);
+  --cap-border-color: var(--hairline);
+  --cap-border-radius: 10px;
+  --cap-color: var(--ink);
+  --cap-checkbox-border: 1px solid var(--hairline);
+  --cap-checkbox-background: var(--surface-alt);
+  --cap-spinner-color: var(--accent);
+  --cap-spinner-background-color: var(--surface-alt);
+  --cap-focus-ring: var(--accent);
+  --cap-font: var(--sans);
+}
+
 /* ---- 按钮 ------------------------------------------------------------------ */
 
 .btn {
@@ -1135,6 +1152,230 @@ a.app-pill:hover {
   word-break: break-all;
 }
 
+/* ---- 头像 ------------------------------------------------------------------ */
+
+.avatar {
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.avatar-edit {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.avatar-edit-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.avatar-edit-body .hint {
+  flex-basis: 100%;
+  margin-top: 2px;
+}
+
+.avatar-edit-actions {
+  display: inline-flex;
+  gap: 8px;
+  margin: 0;
+}
+
+/* 原生文件框太丑也太难对齐:藏起来,由外面那个按钮样式的 label 代为触发。仍然可聚焦、可被读屏器读到。 */
+.file-pick {
+  position: relative;
+}
+
+.file-pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-pick:focus-within {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* ---- 账号中心与后台的零碎 ---------------------------------------------------- */
+
+.btn-danger {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--hairline));
+  color: var(--danger);
+}
+
+.btn-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.empty {
+  margin: 0;
+  padding: 14px 0 4px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.app-strip-inline {
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+.app-list li form {
+  margin: 0;
+}
+
+.acct-nav nav a.acct-nav-admin {
+  margin-top: 8px;
+  padding-top: 13px;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0 0 9px 9px;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.card-title-row h2 {
+  margin: 0;
+}
+
+.chip-muted {
+  background: var(--surface-alt);
+  color: var(--ink-2);
+}
+
+.chip-accent {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.chip-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.two-col > .field-grow {
+  flex: 3;
+}
+
+.two-col > .field-narrow {
+  flex: 1;
+}
+
+.subsection {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hairline);
+}
+
+.subsection h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.inline-form {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+}
+
+.inline-form .control {
+  flex: 1;
+  min-width: 0;
+}
+
+.inline-form .btn {
+  height: 44px;
+}
+
+.search-form {
+  margin-bottom: 18px;
+}
+
+.reset-form {
+  margin: 16px 0 0;
+}
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--accent-ink);
+}
+
+.foot-note {
+  margin: 0 4px;
+}
+
+.user-list .app-text b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.user-list .app-text span.chip {
+  font-family: var(--sans);
+}
+
+.user-meta code {
+  font-size: 11px;
+}
+
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.pager .hint {
+  margin: 0;
+}
+
 /* ---- 页脚 ------------------------------------------------------------------ */
 
 .site-foot {
@@ -1205,6 +1446,13 @@ a.app-pill:hover {
     display: none;
   }
 
+  .acct-nav nav a.acct-nav-admin {
+    margin-top: 0;
+    padding-top: 7px;
+    border-top: 1px solid var(--hairline);
+    border-radius: 999px;
+  }
+
   .topbar {
     padding: 0 16px;
   }
@@ -1251,6 +1499,20 @@ a.app-pill:hover {
   .two-col {
     flex-direction: column;
     gap: 0;
+  }
+
+  .three-col {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .user-list li {
+    flex-wrap: wrap;
+  }
+
+  .row-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
   }
 
   .card {

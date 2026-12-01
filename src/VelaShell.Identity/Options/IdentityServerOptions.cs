@@ -133,6 +133,58 @@ public sealed class AccountOptions
     public TimeSpan PasswordResetResendInterval { get; set; } = TimeSpan.FromMinutes(2);
 }
 
+/// <summary>
+/// 认证服务**自己的**管理员:能进 <c>/admin</c> 改发信、注册、防爆破等系统设置,能停用账号。
+///
+/// 与"本服务不管授权"并不冲突:这里管的只是认证服务自身的运维,不进任何令牌,
+/// 下游的审核员、管理员仍由各自的白名单决定。名单只认配置、不进库 ——
+/// 一个能在后台把自己提成管理员的系统,等于没有管理员这道闸。
+/// </summary>
+public sealed class AdminOptions
+{
+    /// <summary>配置节名。</summary>
+    public const string SectionName = "Admin";
+
+    /// <summary>管理员的 <c>sub</c>。空列表 = 谁都进不了后台(fail-closed)。</summary>
+    public string[] Subjects { get; set; } = [];
+}
+
+/// <summary>
+/// 人机验证(Cap 工作量证明):登录、注册、找回口令三张表单提交前,浏览器要先算完一道题。
+///
+/// 它挡的是"每次尝试几乎零成本"的批量爆破与撞库:正常用户在填表时后台就算完了,
+/// 机器人每试一次都要付出同样的算力。它**不**识别老老实实跑真浏览器的机器人 ——
+/// 那一类由按 IP 限速与账号锁定兜着。
+/// </summary>
+public sealed class CaptchaOptions
+{
+    /// <summary>配置节名。</summary>
+    public const string SectionName = "Captcha";
+
+    /// <summary>默认难度:每次求解预期要算的 HashWX 哈希总数(与 capjs-core 的默认值一致)。</summary>
+    public const int DefaultDifficulty = 1_000_000;
+
+    /// <summary>
+    /// 部署层面的**总闸**。关掉就是彻底关掉,管理后台的开关不再生效。
+    ///
+    /// 刻意不让后台设置盖过它:人机验证挂在登录页上,一旦它出了故障,管理员自己也登不进后台去关 ——
+    /// 那时唯一的出路就是改环境变量重启,这条路必须永远走得通。
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>难度,见 <see cref="DefaultDifficulty" />。可在后台调整。</summary>
+    public int Difficulty { get; set; } = DefaultDifficulty;
+
+    /// <summary>
+    /// 后台的开关;<c>null</c> = 后台没设置过,跟随 <see cref="Enabled" />。
+    /// 只由库内设置叠加进来,setter 不公开,于是配置绑定不会碰它。
+    /// </summary>
+    public bool? AdminEnabled { get; internal set; }
+
+    /// <summary>当前是否真的要求人机验证。</summary>
+    public bool Active => Enabled && AdminEnabled != false;
+}
+
 /// <summary>首个账号的凭据。</summary>
 public sealed class BootstrapAccountOptions
 {

@@ -61,3 +61,6 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# WebAssembly 模块(人机验证)是二进制,不做换行归一化。
+*.wasm binary

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using VelaShell.Identity.Accounts;
+using VelaShell.Identity.Captcha;
 using VelaShell.Identity.Options;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -15,7 +16,8 @@ namespace VelaShell.Identity.Pages.Account;
 /// 登录页。授权端点发现浏览器还没登录时把人送到这里,登录成功后原样跳回那次授权请求,
 /// 于是用户看到的是"点登录 → 输账号 → 回到商店",中间这一跳是无感的。
 /// </summary>
-public sealed class LoginModel(AccountStore accounts, IOptions<AccountOptions> options, ClientDirectory clients) : PageModel
+public sealed class LoginModel(AccountStore accounts, IOptionsMonitor<AccountOptions> options, ClientDirectory clients,
+                               CaptchaService captcha) : PageModel
 {
     /// <summary>发起这次登录的应用(从 ReturnUrl 里认出来的);直接打开登录页时为空。</summary>
     public ClientInfo? Client => clients.FromReturnUrl(ReturnUrl);
@@ -32,7 +34,7 @@ public sealed class LoginModel(AccountStore accounts, IOptions<AccountOptions> o
     public string? Error { get; private set; }
 
     /// <summary>是否开放自助注册,决定要不要露出注册入口。</summary>
-    public bool AllowRegistration => options.Value.AllowSelfRegistration;
+    public bool AllowRegistration => options.CurrentValue.AllowSelfRegistration;
 
     /// <summary>刚刚通过邮件链接重置完口令 —— 重置页把人送回来时带上它,好给一句交代。</summary>
     [BindProperty(SupportsGet = true)]
@@ -46,6 +48,12 @@ public sealed class LoginModel(AccountStore accounts, IOptions<AccountOptions> o
     /// <summary>校验凭据并签发会话 cookie。</summary>
     public async Task<IActionResult> OnPostAsync(CancellationToken cancel)
     {
+        // 人机验证排在最前:没付过算力的请求连口令散列都碰不到,也就不会顺带累加别人账号的失败计数。
+        if (!await captcha.VerifyAsync(Request.Form[CaptchaService.FormField], cancel))
+        {
+            Error = CaptchaService.FailedMessage;
+            return Page();
+        }
         if (!ModelState.IsValid)
         {
             return Page();

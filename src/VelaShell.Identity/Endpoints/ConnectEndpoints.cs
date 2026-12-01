@@ -6,7 +6,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
+using Microsoft.Extensions.Options;
 using VelaShell.Identity.Accounts;
+using VelaShell.Identity.Options;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace VelaShell.Identity.Endpoints;
@@ -37,7 +39,8 @@ public static class ConnectEndpoints
     /// 市场前端是第一方应用(ConsentTypes.Implicit),不再多问一次"是否授权"。
     /// </summary>
     private static async Task<IResult> AuthorizeAsync(HttpContext context, AccountStore accounts,
-                                                      IOpenIddictScopeManager scopes, CancellationToken cancel)
+                                                      IOpenIddictScopeManager scopes, IOptions<IdentityServerOptions> server,
+                                                      CancellationToken cancel)
     {
         OpenIddictRequest request = context.GetOpenIddictServerRequest()
                                     ?? throw new InvalidOperationException("当前请求不是一个 OpenID Connect 授权请求。");
@@ -77,7 +80,7 @@ public static class ConnectEndpoints
                 [CookieAuthenticationDefaults.AuthenticationScheme]);
         }
 
-        ClaimsIdentity identity = CreateIdentity(account);
+        ClaimsIdentity identity = CreateIdentity(account, server.Value.Issuer);
         identity.SetScopes(request.GetScopes());
         identity.SetResources(await scopes.ListResourcesAsync(identity.GetScopes(), cancel).ToListAsync(cancel));
         identity.SetDestinations(GetDestinations);
@@ -86,7 +89,8 @@ public static class ConnectEndpoints
     }
 
     /// <summary>令牌端点:用授权码或刷新令牌换访问令牌。</summary>
-    private static async Task<IResult> ExchangeAsync(HttpContext context, AccountStore accounts, CancellationToken cancel)
+    private static async Task<IResult> ExchangeAsync(HttpContext context, AccountStore accounts,
+                                                     IOptions<IdentityServerOptions> server, CancellationToken cancel)
     {
         OpenIddictRequest request = context.GetOpenIddictServerRequest()
                                     ?? throw new InvalidOperationException("当前请求不是一个 OpenID Connect 令牌请求。");
@@ -119,7 +123,7 @@ public static class ConnectEndpoints
                 [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
         }
 
-        ClaimsIdentity identity = CreateIdentity(account);
+        ClaimsIdentity identity = CreateIdentity(account, server.Value.Issuer);
         identity.SetScopes(granted.GetScopes());
         identity.SetResources(granted.GetResources());
         identity.SetDestinations(GetDestinations);
@@ -138,7 +142,8 @@ public static class ConnectEndpoints
     }
 
     /// <summary>用户信息端点。只返回访问令牌里那批声明所对应的字段,不多给。</summary>
-    private static async Task<IResult> UserInfoAsync(HttpContext context, AccountStore accounts, CancellationToken cancel)
+    private static async Task<IResult> UserInfoAsync(HttpContext context, AccountStore accounts,
+                                                     IOptions<IdentityServerOptions> server, CancellationToken cancel)
     {
         string? subject = context.User.GetClaim(Claims.Subject);
         IdentityAccount? account = subject is null ? null : await accounts.FindByIdAsync(subject, cancel);
@@ -153,6 +158,10 @@ public static class ConnectEndpoints
             [Claims.Name] = account.DisplayName ?? account.UserName,
             [Claims.PreferredUsername] = account.UserName
         };
+        if (PictureOf(account, server.Value.Issuer) is { } picture)
+        {
+            claims[Claims.Picture] = picture;
+        }
         if (context.User.HasScope(Scopes.Email) && !string.IsNullOrEmpty(account.Email))
         {
             claims[Claims.Email] = account.Email;
@@ -162,7 +171,7 @@ public static class ConnectEndpoints
     }
 
     /// <summary>把账号翻译成 OpenIddict 要的身份。声明名一律用 OIDC 标准名。</summary>
-    private static ClaimsIdentity CreateIdentity(IdentityAccount account)
+    private static ClaimsIdentity CreateIdentity(IdentityAccount account, string issuer)
     {
         ClaimsIdentity identity = new(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
         identity.SetClaim(Claims.Subject, account.Id)
@@ -176,8 +185,20 @@ public static class ConnectEndpoints
         {
             identity.SetClaim(Claims.Email, account.Email);
         }
+        if (PictureOf(account, issuer) is { } picture)
+        {
+            identity.SetClaim(Claims.Picture, picture);
+        }
         return identity;
     }
+
+    /// <summary>
+    /// 头像的绝对地址(OIDC 标准声明 <c>picture</c>)。前缀用 Issuer 而不是请求的 Host,
+    /// 理由与重置信里的链接相同:它要指向真正的认证服务,而 Host 可以被伪造。
+    /// 地址里带版本号,换头像后下游拿到的是新地址;但已签出的令牌里仍是旧地址,直到续期。
+    /// </summary>
+    private static string? PictureOf(IdentityAccount account, string issuer) =>
+        AvatarStore.PathOf(account) is { } path ? issuer.TrimEnd('/') + path : null;
 
     /// <summary>
     /// 每条声明该进哪个令牌。默认只进访问令牌 —— id_token 是给客户端看的,
@@ -187,7 +208,7 @@ public static class ConnectEndpoints
     {
         switch (claim.Type)
         {
-            case Claims.Name or Claims.PreferredUsername:
+            case Claims.Name or Claims.PreferredUsername or Claims.Picture:
                 yield return Destinations.AccessToken;
                 if (claim.Subject?.HasScope(Scopes.Profile) == true)
                 {

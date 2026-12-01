@@ -112,6 +112,8 @@ else
             <span asp-validation-for="Input.ConfirmPassword" class="field-error"></span>
         </div>
 
+        <partial name="_Captcha" />
+
         <button type="submit" class="btn btn-primary btn-block" data-busy-text="正在创建…">注册并登录</button>
     </form>
 }

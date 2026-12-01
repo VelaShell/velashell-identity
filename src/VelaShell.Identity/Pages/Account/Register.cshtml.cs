@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using VelaShell.Identity.Accounts;
+using VelaShell.Identity.Captcha;
 using VelaShell.Identity.Options;
 
 namespace VelaShell.Identity.Pages.Account;
@@ -13,13 +14,14 @@ namespace VelaShell.Identity.Pages.Account;
 /// 注册页。注册成功直接建立会话并跳回来处 —— 用户是为了做某件事才被拦到这里的,
 /// 让他再登录一次纯属多余。
 /// </summary>
-public sealed class RegisterModel(AccountStore accounts, IOptions<AccountOptions> options, ClientDirectory clients) : PageModel
+public sealed class RegisterModel(AccountStore accounts, IOptionsMonitor<AccountOptions> options, ClientDirectory clients,
+                                  CaptchaService captcha) : PageModel
 {
     /// <summary>发起这次注册的应用;直接打开注册页时为空。</summary>
     public ClientInfo? Client => clients.FromReturnUrl(ReturnUrl);
 
     /// <summary>口令最小长度,占位提示里要用。</summary>
-    public int MinimumPasswordLength => options.Value.MinimumPasswordLength;
+    public int MinimumPasswordLength => options.CurrentValue.MinimumPasswordLength;
 
     /// <summary>表单字段。</summary>
     [BindProperty]
@@ -33,7 +35,7 @@ public sealed class RegisterModel(AccountStore accounts, IOptions<AccountOptions
     public string? Error { get; private set; }
 
     /// <summary>是否开放自助注册。</summary>
-    public bool AllowRegistration => options.Value.AllowSelfRegistration;
+    public bool AllowRegistration => options.CurrentValue.AllowSelfRegistration;
 
     /// <summary>渲染注册页。</summary>
     public void OnGet()
@@ -46,6 +48,11 @@ public sealed class RegisterModel(AccountStore accounts, IOptions<AccountOptions
         if (!AllowRegistration)
         {
             return Forbid();
+        }
+        if (!await captcha.VerifyAsync(Request.Form[CaptchaService.FormField], cancel))
+        {
+            Error = CaptchaService.FailedMessage;
+            return Page();
         }
         if (!ModelState.IsValid)
         {

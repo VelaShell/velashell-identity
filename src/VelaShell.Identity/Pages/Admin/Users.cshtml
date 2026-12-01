@@ -1,0 +1,129 @@
+@page "/admin/users"
+@model VelaShell.Identity.Pages.Admin.UsersModel
+@{
+    ViewData["Title"] = "用户管理";
+    ViewData["Shell"] = "page";
+    DateTime now = DateTime.UtcNow;
+}
+
+@section TopbarActions {
+    @await Html.PartialAsync("_AdminTopbar", Model.Operator)
+}
+
+<div class="acct">
+    @await Html.PartialAsync("_AdminShell", new VelaShell.Identity.Pages.Admin.AdminShellView(Model.Operator, "users"))
+
+    <div class="acct-main">
+        @if (!string.IsNullOrEmpty(Model.Flash))
+        {
+            <p class="notice ok" role="status">
+                @await Html.PartialAsync("_Icon", "check")
+                <span>@Model.Flash</span>
+            </p>
+        }
+
+        <section class="card">
+            <div class="card-title">
+                <div class="card-title-row">
+                    <h2>用户管理</h2>
+                    <span class="chip chip-muted">共 @Model.Total 个</span>
+                </div>
+                <p>
+                    停用之后,这个账号登不进来,所有设备上的会话立即失效,刷新令牌也换不出新的访问令牌。
+                    已签出的访问令牌由下游自行验签,只能等它过期。账号不提供删除:sub 是下游归属关系的锚点。
+                </p>
+            </div>
+
+            <form method="get" class="inline-form search-form">
+                <div class="control">
+                    @await Html.PartialAsync("_Icon", "user")
+                    <input name="q" type="search" value="@Model.Keyword" placeholder="用户名、邮箱或 sub" aria-label="搜索账号" />
+                </div>
+                <button type="submit" class="btn btn-secondary">搜索</button>
+            </form>
+
+            @if (Model.Items.Count == 0)
+            {
+                <p class="empty">@(string.IsNullOrWhiteSpace(Model.Keyword) ? "还没有任何账号。" : "没有找到匹配的账号。")</p>
+            }
+            else
+            {
+                <ul class="app-list user-list">
+                    @foreach (IdentityAccount user in Model.Items)
+                    {
+                        bool locked = user.LockoutEndsAt is { } until && until > now;
+                        bool self = user.Id == Model.Operator.Id;
+                        <li>
+                            @await Html.PartialAsync("_Avatar", AvatarView.Of(user))
+                            <span class="app-text">
+                                <b>
+                                    @(user.DisplayName ?? user.UserName)
+                                    @if (Model.IsAdmin(user.Id))
+                                    {
+                                        <span class="chip chip-accent">管理员</span>
+                                    }
+                                    @if (user.IsDisabled)
+                                    {
+                                        <span class="chip chip-danger">已停用</span>
+                                    }
+                                    @if (locked)
+                                    {
+                                        <span class="chip chip-warn">锁定中</span>
+                                    }
+                                </b>
+                                <span>@user.UserName · @(string.IsNullOrEmpty(user.Email) ? "未填写邮箱" : user.Email)</span>
+                                <span class="user-meta">
+                                    sub <code>@user.Id</code> ·
+                                    注册 <time datetime="@user.CreatedAt.ToString("O")">@user.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC</time>
+                                    @if (user.LastLoginAt is { } last)
+                                    {
+                                        <text> · 最近登录 </text><time datetime="@last.ToString("O")">@last.ToString("yyyy-MM-dd HH:mm") UTC</time>
+                                    }
+                                </span>
+                            </span>
+                            <span class="row-actions">
+                                @if (locked)
+                                {
+                                    <form method="post" asp-page-handler="Unlock" asp-route-q="@Model.Keyword" asp-route-p="@Model.PageNumber">
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <button type="submit" class="btn btn-secondary btn-sm">解除锁定</button>
+                                    </form>
+                                }
+                                @if (user.IsDisabled)
+                                {
+                                    <form method="post" asp-page-handler="Enable" asp-route-q="@Model.Keyword" asp-route-p="@Model.PageNumber">
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <button type="submit" class="btn btn-secondary btn-sm">启用</button>
+                                    </form>
+                                }
+                                else if (!self)
+                                {
+                                    <form method="post" asp-page-handler="Disable" asp-route-q="@Model.Keyword" asp-route-p="@Model.PageNumber"
+                                          data-confirm="确定停用 @user.UserName 吗?它在所有设备上会被立即登出。">
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <button type="submit" class="btn btn-danger btn-sm">停用</button>
+                                    </form>
+                                }
+                            </span>
+                        </li>
+                    }
+                </ul>
+
+                @if (Model.PageCount > 1)
+                {
+                    <nav class="pager" aria-label="分页">
+                        @if (Model.PageNumber > 1)
+                        {
+                            <a class="btn btn-secondary btn-sm" asp-page="/Admin/Users" asp-route-q="@Model.Keyword" asp-route-p="@(Model.PageNumber - 1)">上一页</a>
+                        }
+                        <span class="hint">第 @Model.PageNumber / @Model.PageCount 页</span>
+                        @if (Model.PageNumber < Model.PageCount)
+                        {
+                            <a class="btn btn-secondary btn-sm" asp-page="/Admin/Users" asp-route-q="@Model.Keyword" asp-route-p="@(Model.PageNumber + 1)">下一页</a>
+                        }
+                    </nav>
+                }
+            }
+        </section>
+    </div>
+</div>
