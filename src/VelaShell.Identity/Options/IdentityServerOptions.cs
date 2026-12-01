@@ -106,6 +106,15 @@ public sealed class AccountOptions
     public TimeSpan LockoutDuration { get; set; } = TimeSpan.FromMinutes(15);
 
     /// <summary>
+    /// 同一个 IP 每分钟最多提交多少次账号表单(登录、注册、找回、重置、改口令)。设为 0 表示不限。
+    ///
+    /// 账号锁定只防得住"盯着一个账号猜口令";撞库是反过来的 —— 拿一份泄露的账号口令表,
+    /// 每个账号只试一两次,永远碰不到锁定阈值。挡它只能按来源限速。
+    /// 超出的请求直接回 429,不进口令校验,也就不会顺带把别人的账号锁住。
+    /// </summary>
+    public int FormPostsPerMinutePerIp { get; set; } = 20;
+
+    /// <summary>
     /// 首个账号:集合为空时按它建一个,方便第一次部署有人能登录。
     /// 留空则不建,启动日志里会提示去注册页自助注册。
     /// </summary>

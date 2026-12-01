@@ -15,8 +15,11 @@ namespace VelaShell.Identity.Pages.Account;
 /// 登录页。授权端点发现浏览器还没登录时把人送到这里,登录成功后原样跳回那次授权请求,
 /// 于是用户看到的是"点登录 → 输账号 → 回到商店",中间这一跳是无感的。
 /// </summary>
-public sealed class LoginModel(AccountStore accounts, IOptions<AccountOptions> options) : PageModel
+public sealed class LoginModel(AccountStore accounts, IOptions<AccountOptions> options, ClientDirectory clients) : PageModel
 {
+    /// <summary>发起这次登录的应用(从 ReturnUrl 里认出来的);直接打开登录页时为空。</summary>
+    public ClientInfo? Client => clients.FromReturnUrl(ReturnUrl);
+
     /// <summary>表单字段。</summary>
     [BindProperty]
     public LoginInput Input { get; set; } = new();
@@ -50,9 +53,16 @@ public sealed class LoginModel(AccountStore accounts, IOptions<AccountOptions> o
 
         IdentityAccount? account = await accounts.FindByLoginAsync(Input.Login, cancel);
         // 账号不存在时也走一遍相同的分支:回话内容与耗时都不该泄露"这个用户名存在不存在"。
-        SignInStatus status = account is null
-                                  ? SignInStatus.InvalidCredentials
-                                  : await accounts.CheckPasswordAsync(account, Input.Password, cancel);
+        SignInStatus status;
+        if (account is null)
+        {
+            accounts.BurnPasswordCheck(Input.Password);
+            status = SignInStatus.InvalidCredentials;
+        }
+        else
+        {
+            status = await accounts.CheckPasswordAsync(account, Input.Password, cancel);
+        }
 
         if (status != SignInStatus.Success)
         {
@@ -60,7 +70,7 @@ public sealed class LoginModel(AccountStore accounts, IOptions<AccountOptions> o
             {
                 SignInStatus.LockedOut => "连续失败次数过多,账号已被临时锁定,请稍后再试。",
                 SignInStatus.Disabled  => "该账号已停用,请联系管理员。",
-                _                      => "用户名或口令不对。"
+                _                      => "用户名或口令不正确。"
             };
             return Page();
         }

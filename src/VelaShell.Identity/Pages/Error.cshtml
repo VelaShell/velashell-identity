@@ -1,17 +1,18 @@
 @page "/error"
 @model ErrorModel
 @{
-    ViewData["Title"] = "出错了";
+    ViewData["Title"] = Model.Title;
 }
 
-<h1>@Model.Title</h1>
-<p class="lede">@Model.Description</p>
+<div class="result">
+    <span class="result-mark">@await Html.PartialAsync("_Icon", "alert")</span>
+    <h1>@Model.Title</h1>
+    <p class="lede">@Model.Description</p>
 
-@if (!string.IsNullOrEmpty(Model.Error))
-{
-    <ul class="kv">
-        <li><span class="k">错误码</span><span class="v"><code>@Model.Error</code></span></li>
-    </ul>
-}
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <p class="result-code">错误码 <code>@Model.Error</code></p>
+    }
 
-<p class="alt"><a href="/">回到统一认证首页</a></p>
+    <a class="btn btn-primary btn-block" href="/">返回统一认证首页</a>
+</div>

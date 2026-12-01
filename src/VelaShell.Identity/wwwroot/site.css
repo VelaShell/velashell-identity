@@ -2,8 +2,11 @@
    与插件市场共用同一套设计令牌(变量名与取值都对齐 market 的 global.less)——
    用户从商店跳过来时,要一眼认得出这是同一家的页面,而不是像被钓鱼到了别处。
 
+   版式参照常见的统一认证平台:登录类页面是页面中央的一张卡片,只放表单;
+   已登录的账号中心是"顶栏 + 左侧导航 + 分区卡片"。
+
    这个服务没有主题切换开关(它只是登录路上的一站,加一个开关只会多一处状态),
-   所以浅深两套跟着系统走。左侧那块深色面板两种模式下都是深的,不跟着翻。 */
+   所以浅深两套跟着系统走。 */
 
 :root {
   --canvas: #f5f6f8;
@@ -23,15 +26,11 @@
   --warn-soft: #fdf3e3;
   --danger: #d92d20;
   --danger-soft: #fdecea;
-
-  --aside-bg: #14161c;
-  --aside-ink: #ffffff;
-  --aside-ink-2: #9aa3b2;
-  --aside-faint: #6b7482;
-  --ok-on-dark: #34d399;
+  --card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 32px -12px rgba(16, 24, 40, 0.12);
+  --focus-ring: color-mix(in srgb, var(--accent) 22%, transparent);
 
   --mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Consolas, monospace;
-  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', Roboto, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -52,7 +51,7 @@
     --warn-soft: #2e2210;
     --danger: #f97066;
     --danger-soft: #2e1614;
-    --aside-bg: #08090c;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -16px rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -62,12 +61,12 @@
 
 html,
 body {
-  height: 100%;
+  min-height: 100%;
 }
 
 body {
   margin: 0;
-  background: var(--surface);
+  background: var(--canvas);
   color: var(--ink);
   font-family: var(--sans);
   font-size: 14px;
@@ -89,32 +88,21 @@ code {
   font-size: 12.5px;
 }
 
-/* ---- 左右分栏(登录 / 注册) ------------------------------------------------
-   旧版是一张 420px 的卡片孤零零地浮在渐变背景上,除了"这是个表单"之外什么都没说。
-   左边这块深色栏要回答的是三个问题:这是谁、令牌怎么走、我为什么要在这里输口令。 */
-
-.split {
-  display: flex;
-  min-height: 100vh;
-}
-
-.aside {
-  width: 42%;
-  max-width: 560px;
+svg {
   flex-shrink: 0;
-  background: var(--aside-bg);
-  color: var(--aside-ink);
-  padding: 48px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 40px;
 }
+
+/* ---- 品牌 ------------------------------------------------------------------ */
 
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  color: var(--ink);
+}
+
+.brand:hover {
+  text-decoration: none;
 }
 
 .brand svg {
@@ -122,139 +110,241 @@ code {
 }
 
 .brand-name {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.2px;
-  color: var(--aside-ink);
-  text-decoration: none;
+  color: var(--ink);
 }
 
 .brand-rule {
   width: 1px;
-  height: 15px;
-  background: rgba(255, 255, 255, 0.16);
+  height: 14px;
+  background: var(--hairline);
 }
 
 .brand-sub {
-  font-size: 13.5px;
-  color: var(--aside-ink-2);
+  font-size: 13px;
+  color: var(--ink-3);
 }
 
-.aside-pitch h2 {
-  margin: 0 0 14px;
-  font-size: 29px;
-  font-weight: 700;
-  line-height: 1.45;
-  color: var(--aside-ink);
-}
+/* ---- 居中卡片外壳(登录 / 注册 / 找回 / 出错) --------------------------------- */
 
-.aside-pitch p {
-  margin: 0 0 22px;
-  max-width: 30em;
-  font-size: 13.5px;
-  line-height: 1.8;
-  color: var(--aside-ink-2);
-}
-
-.aside-points {
+.auth {
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 15px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  /* 顶部一抹极淡的主色,让白卡片不是孤零零地浮在一片灰上;不做通屏渐变。 */
+  background:
+    radial-gradient(1200px 420px at 50% -120px, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
+    var(--canvas);
 }
 
-.aside-points li {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.aside-points .mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--ok-on-dark);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.aside-points b {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--aside-ink);
-}
-
-.aside-points span {
-  display: block;
-  font-size: 12px;
-  line-height: 1.65;
-  color: var(--aside-ink-2);
-}
-
-.aside-foot {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding-top: 14px;
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--aside-faint);
-}
-
-.main {
-  flex: 1;
-  min-width: 0;
+.auth-top {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px 24px;
-  background: var(--surface);
+  padding: 40px 24px 8px;
 }
 
-.form-wrap {
-  width: 100%;
-  max-width: 400px;
-}
-
-/* 从市场跳过来时顶上那枚来源提示。它回答的是"我为什么会到这个页面来"。 */
-.from-chip {
-  display: inline-flex;
+.auth-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  margin-bottom: 16px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-size: 12px;
-  font-weight: 500;
+  justify-content: center;
+  gap: 16px;
+  padding: 20px 16px 32px;
 }
 
-h1 {
-  margin: 0 0 4px;
-  font-size: 27px;
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 36px 30px;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+
+.card-head {
+  margin-bottom: 22px;
+}
+
+.card-head h1,
+.result h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.4px;
+  letter-spacing: -0.3px;
+  line-height: 1.35;
 }
 
 .lede {
-  margin: 0 0 22px;
+  margin: 0;
   color: var(--ink-2);
   font-size: 13.5px;
 }
 
+/* 卡片下方那一行安全提示:不在卡片里跟表单抢位置。 */
+.after-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 420px;
+  margin: 0;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink-3);
+}
+
+.after-card svg {
+  margin-top: 2px;
+}
+
+.after-card code {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+/* "继续前往 某应用" */
+.client-ctx {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: -4px 0 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.client-ctx-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.client-ctx-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+}
+
+.client-ctx-text span {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.client-ctx-text b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.client-ctx-host {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+/* 出错页 */
+.result {
+  text-align: center;
+}
+
+.result-mark {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 16px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.result-mark svg {
+  width: 22px;
+  height: 22px;
+}
+
+.result .lede {
+  margin-bottom: 20px;
+}
+
+.result-code {
+  margin: -8px 0 20px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.result-code code {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--ink-2);
+}
+
+/* 未登录首页:入口按钮与使用此账号的服务 */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.app-strip {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hairline);
+}
+
+.app-strip-title {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.app-strip-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+a.app-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+
 /* ---- 表单 ------------------------------------------------------------------ */
 
-label {
-  display: block;
-  margin-bottom: 14px;
+.field {
+  margin-bottom: 16px;
 }
 
 .field-head {
@@ -262,19 +352,24 @@ label {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 6px;
+  margin-bottom: 7px;
 }
 
-label > span,
-.field-head > span:first-child {
-  display: block;
+.field-head label {
   font-size: 13px;
   font-weight: 500;
   color: var(--ink);
 }
 
 .field-head a {
+  font-size: 12.5px;
+}
+
+.optional {
+  margin-left: 4px;
   font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-3);
 }
 
 .control {
@@ -283,7 +378,7 @@ label > span,
   align-items: center;
 }
 
-/* 输入框左侧那个引导图标。用直接子选择器,免得连 .reveal 按钮里的眼睛一起选中 —— 它在 button 里。 */
+/* 输入框左侧的引导图标。直接子选择器:免得连 .reveal 按钮里的眼睛一起选中。 */
 .control > svg {
   position: absolute;
   left: 13px;
@@ -292,15 +387,14 @@ label > span,
   transition: color 0.15s;
 }
 
-input[type='text'],
-input[type='password'],
-input[type='email'] {
+/* 不按 type 选:没写 type 的 input(比如只读展示的那几个)以前就因为选不中而退回了浏览器默认样式。 */
+.control > input {
   width: 100%;
-  height: 46px;
+  height: 44px;
   padding: 0 14px 0 40px;
   border: 1px solid var(--hairline);
   border-radius: 10px;
-  font-size: 13.5px;
+  font-size: 14px;
   font-family: inherit;
   color: var(--ink);
   background: var(--surface);
@@ -309,24 +403,42 @@ input[type='email'] {
     box-shadow 0.15s;
 }
 
-input::placeholder {
+.control > input:has(+ .reveal) {
+  padding-right: 46px;
+}
+
+.control > input::placeholder {
   color: var(--ink-3);
 }
 
-input:focus {
+.control > input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline));
+}
+
+.control > input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.control > input:disabled {
+  background: var(--surface-alt);
+  color: var(--ink-2);
+  cursor: not-allowed;
 }
 
 .control:focus-within > svg {
   color: var(--accent);
 }
 
-/* 明文切换。口令输错三次的人里,多数只是没发现大写锁定开着。 */
+/* 服务端校验失败时,tag helper 会给 input 加上这个类。 */
+.control > input.input-validation-error {
+  border-color: var(--danger);
+}
+
 .reveal {
   position: absolute;
-  right: 6px;
+  right: 5px;
   width: 34px;
   height: 34px;
   border: 0;
@@ -338,16 +450,46 @@ input:focus {
   place-items: center;
 }
 
-.reveal:hover {
+.reveal:hover,
+.reveal.is-on {
   background: var(--surface-alt);
   color: var(--ink-2);
 }
 
+.reveal:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .hint {
   display: block;
-  margin-top: 5px;
-  font-size: 11.5px;
+  margin-top: 6px;
+  font-size: 12px;
   color: var(--ink-3);
+}
+
+.caps-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--warn);
+}
+
+.caps-hint[hidden] {
+  display: none;
+}
+
+.field-error {
+  display: block;
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.field-error:empty {
+  display: none;
 }
 
 .row-between {
@@ -355,7 +497,11 @@ input:focus {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 18px;
+  margin: 2px 0 20px;
+}
+
+.row-between .hint {
+  margin: 0;
 }
 
 .check {
@@ -365,6 +511,7 @@ input:focus {
   margin: 0;
   color: var(--ink-2);
   font-size: 13px;
+  cursor: pointer;
 }
 
 .check input {
@@ -376,34 +523,105 @@ input:focus {
 
 .two-col {
   display: flex;
-  gap: 12px;
+  gap: 14px;
 }
 
-.two-col > label {
+.two-col > .field {
   flex: 1;
   min-width: 0;
 }
 
-button[type='submit'] {
-  width: 100%;
-  height: 46px;
-  border: 0;
+/* ---- 按钮 ------------------------------------------------------------------ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 14.5px;
-  font-weight: 600;
   font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
-  transition: filter 0.15s;
+  transition:
+    filter 0.15s,
+    background 0.15s,
+    border-color 0.15s;
 }
 
-button[type='submit']:hover {
+.btn:hover {
+  text-decoration: none;
+}
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.btn-block {
+  width: 100%;
+  height: 44px;
+  font-size: 14.5px;
+}
+
+.btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-primary:hover {
   filter: brightness(1.08);
+  color: var(--on-accent);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  border-color: var(--hairline);
+  color: var(--ink);
+}
+
+.btn-secondary:hover {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.btn:disabled {
+  cursor: progress;
+  opacity: 0.75;
+  filter: none;
+}
+
+.btn.is-busy::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .alt {
-  margin: 16px 0 0;
+  margin: 18px 0 0;
   text-align: center;
   color: var(--ink-3);
   font-size: 13px;
@@ -413,28 +631,11 @@ button[type='submit']:hover {
   font-weight: 600;
 }
 
-.foot-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 22px 0 0;
-  padding-top: 16px;
-  border-top: 1px solid var(--hairline);
-  font-size: 11.5px;
-  line-height: 1.65;
-  color: var(--ink-3);
-}
-
-.foot-note svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
 /* ---- 口令强度 --------------------------------------------------------------
    四格而不是一个百分比条:格子是离散的,不会让人误以为"再多打一个字符就能满格"。 */
 
 .strength {
-  margin: -6px 0 14px;
+  margin: -6px 0 16px;
 }
 
 .strength-bars {
@@ -469,7 +670,7 @@ button[type='submit']:hover {
   justify-content: space-between;
   gap: 12px;
   margin-top: 7px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 
@@ -495,7 +696,7 @@ button[type='submit']:hover {
   flex-wrap: wrap;
   gap: 6px 14px;
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 
@@ -536,7 +737,6 @@ button[type='submit']:hover {
 }
 
 .notice svg {
-  flex-shrink: 0;
   margin-top: 2px;
 }
 
@@ -555,49 +755,34 @@ button[type='submit']:hover {
   color: var(--warn);
 }
 
-.field-error {
-  display: block;
-  margin-top: 5px;
-  color: var(--danger);
-  font-size: 11.5px;
-}
-
-/* ---- 账户中心 --------------------------------------------------------------
-   已登录时不用分栏:这一页是"看信息 + 改口令",没有需要被说服的东西。 */
+/* ---- 账号中心 -------------------------------------------------------------- */
 
 .page {
   min-height: 100vh;
-  background: var(--canvas);
   display: flex;
   flex-direction: column;
 }
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  flex-wrap: wrap;
   height: 60px;
   padding: 0 32px;
   background: var(--surface);
   border-bottom: 1px solid var(--hairline);
 }
 
-.topbar .brand-name,
-.topbar .brand svg {
-  color: var(--ink);
-}
-
-.topbar .brand svg {
-  color: var(--accent);
-}
-
 .topbar-actions {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: 18px;
   font-size: 13px;
+  min-width: 0;
 }
 
 .topbar-actions a {
@@ -605,51 +790,217 @@ button[type='submit']:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 
 .topbar-actions a:hover {
   color: var(--accent-ink);
+  text-decoration: none;
+}
+
+.topbar-actions .danger-link {
+  color: var(--danger);
+}
+
+.topbar-actions .danger-link:hover {
+  color: var(--danger);
+}
+
+.topbar-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 18px;
+  border-left: 1px solid var(--hairline);
+  color: var(--ink);
+}
+
+.topbar-user-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .page-body {
   flex: 1;
-  padding: 40px 32px;
-  display: flex;
-  justify-content: center;
-}
-
-.account {
   width: 100%;
-  max-width: 760px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 32px 32px 48px;
 }
 
-.profile {
+.acct {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.acct-nav {
+  position: sticky;
+  top: 92px;
+}
+
+.acct-nav-user {
   display: flex;
   align-items: center;
+  gap: 11px;
+  padding: 0 10px 16px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.acct-nav-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.acct-nav-text b {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-nav-text span {
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-nav nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.acct-nav nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.acct-nav nav a:hover {
+  background: var(--surface-alt);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.acct-nav nav a.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.acct-main {
+  display: flex;
+  flex-direction: column;
   gap: 18px;
-  margin-bottom: 24px;
+  min-width: 0;
+}
+
+.card {
+  padding: 24px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--surface);
+  /* 顶栏是 sticky 的:锚点跳过来时别让卡片标题躲在顶栏后面。 */
+  scroll-margin-top: 84px;
+}
+
+.card-title {
+  margin-bottom: 18px;
+}
+
+.card-title h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.card-title p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+
+.card-title code {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.card-actions .hint {
+  margin: 0;
 }
 
 .avatar {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   background: linear-gradient(135deg, #6366f1, #8b5cf6);
   color: #fff;
-  font-size: 23px;
+  font-size: 15px;
   font-weight: 700;
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 
-.profile h1 {
-  margin: 0;
-  font-size: 22px;
-  letter-spacing: -0.3px;
+.avatar-sm {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 12px;
 }
 
-.profile-sub {
+.avatar-lg {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  font-size: 23px;
+}
+
+.overview {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.overview-text {
+  min-width: 0;
+}
+
+.overview h1 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-sub {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -667,6 +1018,12 @@ button[type='submit']:hover {
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 500;
+  line-height: 1.4;
+}
+
+.chip svg {
+  width: 12px;
+  height: 12px;
 }
 
 .chip-ok {
@@ -679,29 +1036,11 @@ button[type='submit']:hover {
   color: var(--warn);
 }
 
-.chip-accent {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.section {
-  border-top: 1px solid var(--hairline);
-  padding-top: 20px;
-  margin-top: 20px;
-}
-
-.section-title {
-  margin: 0 0 14px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.7px;
-  color: var(--ink-3);
-}
-
 .kv {
   margin: 0;
   padding: 0;
   list-style: none;
+  border-top: 1px solid var(--hairline);
 }
 
 .kv li {
@@ -715,6 +1054,7 @@ button[type='submit']:hover {
 
 .kv li:last-child {
   border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .kv .k {
@@ -728,118 +1068,200 @@ button[type='submit']:hover {
   color: var(--ink);
 }
 
-/* sub 那块:它是要被复制到部署配置里去的,所以做成一个明确的、带复制按钮的代码块。 */
-.sub-box {
-  border-radius: 12px;
-  background: var(--accent-soft);
-  padding: 18px;
+.app-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.sub-head {
+.app-list li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.app-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.app-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.app-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.app-text b {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--accent-ink);
+}
+
+.app-text span {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.sub-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .sub-value {
-  padding: 11px 14px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 13px;
   border-radius: 9px;
-  background: var(--surface);
-  font-family: var(--mono);
-  font-size: 12.5px;
+  background: var(--surface-alt);
+  font-size: 13px;
   color: var(--ink);
   word-break: break-all;
 }
 
-.sub-note {
-  margin: 12px 0 0;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--accent-ink);
-}
+/* ---- 页脚 ------------------------------------------------------------------ */
 
-.copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.copy-btn:hover {
-  color: var(--ink);
-}
-
-.actions-right {
+.site-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  justify-content: center;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-top: 6px;
+  padding: 18px 24px 26px;
+  font-size: 12px;
+  color: var(--ink-3);
 }
 
-.actions-right button[type='submit'] {
-  width: auto;
-  padding: 0 20px;
-  height: 40px;
-  font-size: 13.5px;
+.site-foot-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--ink-3);
+  opacity: 0.6;
 }
 
-.actions-right .hint {
-  margin: 0;
+.site-foot-secure {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.danger-link {
-  color: var(--danger);
-  font-size: 13px;
+.site-foot-secure svg {
+  width: 12px;
+  height: 12px;
 }
 
 /* ---- 窄屏 ------------------------------------------------------------------ */
 
 @media (max-width: 900px) {
-  .split {
-    flex-direction: column;
+  .acct {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
   }
 
-  .aside {
-    width: 100%;
-    max-width: none;
-    padding: 28px 20px;
-    gap: 24px;
+  /* 左侧导航改成顶上一行可横向滑动的标签。 */
+  .acct-nav {
+    position: static;
   }
 
-  /* 窄屏上左栏那三条要点会把表单挤到第二屏。品牌与标题留下,细节收掉。 */
-  .aside-points,
-  .aside-foot {
+  .acct-nav-user {
     display: none;
   }
 
-  .aside-pitch h2 {
-    font-size: 21px;
+  .acct-nav nav {
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
   }
 
-  .aside-pitch p {
-    margin-bottom: 0;
+  .acct-nav nav a {
+    flex-shrink: 0;
+    padding: 7px 12px;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 12.5px;
   }
 
-  .main {
-    padding: 32px 20px 48px;
+  .acct-nav nav a svg {
+    display: none;
   }
 
-  .topbar,
+  .topbar {
+    padding: 0 16px;
+  }
+
+  .topbar-user,
+  .brand-rule,
+  .brand-sub {
+    display: none;
+  }
+
   .page-body {
-    padding-inline: 16px;
+    padding: 20px 16px 40px;
+  }
+}
+
+@media (max-width: 520px) {
+  /* 手机上卡片铺满:四周留一圈灰边只会挤掉本来就不宽的输入框。 */
+  .auth {
+    background: var(--surface);
+  }
+
+  .auth-top {
+    justify-content: flex-start;
+    padding: 20px 20px 0;
+  }
+
+  .auth-main {
+    justify-content: flex-start;
+    padding: 12px 0 24px;
+  }
+
+  .auth-card {
+    max-width: none;
+    padding: 20px 20px 8px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .after-card {
+    padding: 0 20px;
+  }
+
+  .two-col {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .card {
+    padding: 18px;
+  }
+
+  .overview h1 {
+    font-size: 18px;
+  }
+
+  .topbar-actions {
+    gap: 14px;
   }
 }

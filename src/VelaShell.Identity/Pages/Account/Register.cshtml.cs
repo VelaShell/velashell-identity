@@ -13,8 +13,14 @@ namespace VelaShell.Identity.Pages.Account;
 /// 注册页。注册成功直接建立会话并跳回来处 —— 用户是为了做某件事才被拦到这里的,
 /// 让他再登录一次纯属多余。
 /// </summary>
-public sealed class RegisterModel(AccountStore accounts, IOptions<AccountOptions> options) : PageModel
+public sealed class RegisterModel(AccountStore accounts, IOptions<AccountOptions> options, ClientDirectory clients) : PageModel
 {
+    /// <summary>发起这次注册的应用;直接打开注册页时为空。</summary>
+    public ClientInfo? Client => clients.FromReturnUrl(ReturnUrl);
+
+    /// <summary>口令最小长度,占位提示里要用。</summary>
+    public int MinimumPasswordLength => options.Value.MinimumPasswordLength;
+
     /// <summary>表单字段。</summary>
     [BindProperty]
     public RegisterInput Input { get; set; } = new();

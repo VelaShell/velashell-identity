@@ -15,8 +15,14 @@ namespace VelaShell.Identity.Pages;
 /// 这里刻意把 <c>sub</c> 显示出来 —— 市场的审核员名单要用它,不然只能去数据库里翻。
 /// </summary>
 public sealed class IndexModel(AccountStore accounts, IOptions<AccountOptions> options,
-                               IOptions<IdentityServerOptions> server) : PageModel
+                               IOptions<IdentityServerOptions> server, ClientDirectory clients) : PageModel
 {
+    /// <summary>用这个账号登录的应用。账户中心列出来,顶栏的"返回"也指向它们。</summary>
+    public IReadOnlyList<ClientInfo> Apps => clients.All;
+
+    /// <summary>口令最小长度,占位提示里要用。</summary>
+    public int MinimumPasswordLength => options.Value.MinimumPasswordLength;
+
     /// <summary>当前登录的账号,未登录为 <c>null</c>。</summary>
     public IdentityAccount? Account { get; private set; }
 
