@@ -4,6 +4,7 @@ using OpenIddict.Abstractions;
 using OpenIddict.MongoDb;
 using OpenIddict.MongoDb.Models;
 using VelaShell.Identity.Accounts;
+using VelaShell.Identity.Captcha;
 using VelaShell.Identity.Options;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -18,7 +19,7 @@ namespace VelaShell.Identity.Seeding;
 public sealed class OpenIddictSeeder(
     IServiceProvider services,
     IOptions<IdentityServerOptions> server,
-    IOptions<AccountOptions> accounts,
+    IOptionsMonitor<AccountOptions> accounts,
     ILogger<OpenIddictSeeder> logger) : IHostedService
 {
     /// <inheritdoc />
@@ -179,6 +180,23 @@ public sealed class OpenIddictSeeder(
         }
     }
 
+    /// <summary>
+    /// 启动时把 HashWX 的 wasm 加载起来试算一次。坏了不拦启动 —— 但那意味着开着人机验证的话谁都登不进来,
+    /// 所以用 Critical 记下来,并指出应急办法。
+    /// </summary>
+    private void WarmupCaptcha(IServiceProvider provider)
+    {
+        try
+        {
+            provider.GetRequiredService<HashWx>().Warmup();
+        }
+        catch (Exception e)
+        {
+            logger.LogCritical(e, "人机验证的 HashWX 模块加载失败:开着人机验证时所有登录都会失败。" +
+                                  "应急可设 Captcha__Enabled=false 重启(它是总闸,后台开关盖不过它)。");
+        }
+    }
+
     private async Task SeedBootstrapAccountAsync(IServiceProvider provider, CancellationToken cancel)
     {
         AccountStore store = provider.GetRequiredService<AccountStore>();
@@ -186,13 +204,16 @@ public sealed class OpenIddictSeeder(
         // 找回口令的令牌集合:唯一索引 + TTL 自动清理。放在这里而不是首次发信时建 ——
         // 索引缺席时 TTL 不生效,过期令牌会**一直**留在库里,而那正是最不该积压的东西。
         await provider.GetRequiredService<PasswordResetStore>().EnsureIndexesAsync(cancel);
+        // 人机验证的两个"只能用一次"的集合,同样靠 TTL 自清。
+        await provider.GetRequiredService<CaptchaStore>().EnsureIndexesAsync(cancel);
+        WarmupCaptcha(provider);
 
         if (!await store.IsEmptyAsync(cancel))
         {
             return;
         }
 
-        BootstrapAccountOptions? bootstrap = accounts.Value.Bootstrap;
+        BootstrapAccountOptions? bootstrap = accounts.CurrentValue.Bootstrap;
         if (bootstrap is null || string.IsNullOrWhiteSpace(bootstrap.UserName) || string.IsNullOrWhiteSpace(bootstrap.Password))
         {
             logger.LogInformation("还没有任何账号。到 {Issuer}/account/register 注册第一个,或配置 Accounts:Bootstrap 由启动时创建。",
@@ -211,7 +232,8 @@ public sealed class OpenIddictSeeder(
 
         // sub 就是市场那边 Auth:ModeratorSubjects 要填的值,这里直接打出来省得再去库里翻。
         logger.LogWarning("已创建首个账号 {UserName},其 sub 为 {Subject}。" +
-                          "把它填进市场 API 的 Auth__ModeratorSubjects__0 即可开通审核台;并尽快改掉初始口令。",
+                          "把它填进 Admin__Subjects__0 即可进认证服务的管理后台(/admin)," +
+                          "填进市场 API 的 Auth__ModeratorSubjects__0 即可开通审核台;并尽快改掉初始口令。",
             bootstrap.UserName, result.Account!.Id);
     }
 }

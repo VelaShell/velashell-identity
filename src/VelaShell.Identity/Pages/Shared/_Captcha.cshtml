@@ -1,0 +1,18 @@
+@inject VelaShell.Identity.Captcha.CaptchaService Captcha
+@*
+    人机验证(Cap)。放在表单里、提交按钮之前。
+    `required` 让验证组件参与表单的原生校验:没算完之前浏览器根本不会触发提交,
+    于是 data-submit-once 也不会被误锁。算出来的令牌放在隐藏字段 cap-token 里随表单提交,服务端核销一次即作废。
+    组件在页面可见时就取题,用户一开始动鼠标或敲键盘就在后台预算,多数人点到它时已经算完了。
+*@
+@if (Captcha.Active)
+{
+    <div class="field captcha-field">
+        <cap-widget required data-cap-api-endpoint="/cap/" data-cap-lang="zh-cn"></cap-widget>
+        <noscript>
+            <p class="notice warn">本页需要启用 JavaScript 完成人机验证。</p>
+        </noscript>
+    </div>
+    <script src="~/lib/cap/cap-init.js" asp-append-version="true"></script>
+    <script src="~/lib/cap/cap.min.js" asp-append-version="true" defer></script>
+}

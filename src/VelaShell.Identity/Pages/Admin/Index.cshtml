@@ -1,0 +1,304 @@
+@page "/admin"
+@model VelaShell.Identity.Pages.Admin.IndexModel
+@{
+    ViewData["Title"] = "管理后台";
+    ViewData["Shell"] = "page";
+}
+
+@section TopbarActions {
+    @await Html.PartialAsync("_AdminTopbar", Model.Operator)
+}
+
+@functions {
+    // 每一节标题旁的"当前值从哪来"。被后台覆盖过的给出"恢复为部署配置"的按钮。
+    private static string SourceLabel(bool overridden) => overridden ? "后台设置" : "部署配置";
+}
+
+<div class="acct">
+    @await Html.PartialAsync("_AdminShell", new VelaShell.Identity.Pages.Admin.AdminShellView(Model.Operator, "settings"))
+
+    <div class="acct-main">
+        @if (!string.IsNullOrEmpty(Model.Flash))
+        {
+            <p class="notice ok" role="status">
+                @await Html.PartialAsync("_Icon", "check")
+                <span>@Model.Flash</span>
+            </p>
+        }
+
+        <section class="card" id="mail">
+            <div class="card-title">
+                <div class="card-title-row">
+                    <h2>发信设置</h2>
+                    <span class="chip @(Model.Stored.Mail is null ? "chip-muted" : "chip-accent")">@SourceLabel(Model.Stored.Mail is not null)</span>
+                    @if (!Model.MailEnabled)
+                    {
+                        <span class="chip chip-warn">@await Html.PartialAsync("_Icon", "alert") 发信已关闭</span>
+                    }
+                </div>
+                <p>
+                    找回口令靠它发信。主机名留空 = 关闭发信,找回口令页会直说"没开通,请联系管理员"。
+                    端口 587 用 STARTTLS(不勾隐式 TLS),465 勾上隐式 TLS。多数邮箱服务商的口令要填「授权码」。
+                </p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(Model.MailError))
+            {
+                <p class="notice error" role="alert">@await Html.PartialAsync("_Icon", "alert") <span>@Model.MailError</span></p>
+            }
+
+            <form method="post" asp-page-handler="Mail" data-submit-once>
+                <div class="two-col">
+                    <div class="field field-grow">
+                        <div class="field-head"><label asp-for="Mail.Host">SMTP 主机</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "server")
+                            <input asp-for="Mail.Host" type="text" autocapitalize="none" spellcheck="false" placeholder="如 smtp.qq.com,留空 = 关闭发信" />
+                        </div>
+                    </div>
+                    <div class="field field-narrow">
+                        <div class="field-head"><label asp-for="Mail.Port">端口</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "hash")
+                            <input asp-for="Mail.Port" type="number" min="1" max="65535" />
+                        </div>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="check"><input asp-for="Mail.UseImplicitTls" /> 隐式 TLS(端口 465 那种"一连上就是 TLS")</label>
+                </div>
+                <div class="two-col">
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Mail.UserName">用户名</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "user")
+                            <input asp-for="Mail.UserName" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="留空 = 不认证" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <div class="field-head">
+                            <label asp-for="Mail.Password">口令 / 授权码</label>
+                            @if (Model.HasPassword)
+                            {
+                                <span class="optional">已设置</span>
+                            }
+                        </div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "key")
+                            <input asp-for="Mail.Password" type="password" autocomplete="new-password"
+                                   placeholder="@(Model.HasPassword ? "留空 = 不修改" : "未设置")" />
+                            <button type="button" class="reveal" data-reveal="@Html.IdFor(m => m.Mail.Password)" aria-label="显示口令">
+                                @await Html.PartialAsync("_Icon", "eye")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="two-col">
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Mail.FromAddress">发件地址</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "at")
+                            <input asp-for="Mail.FromAddress" type="email" autocapitalize="none" spellcheck="false" placeholder="留空 = 用 SMTP 用户名" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Mail.FromName">发件人名称</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "smile")
+                            <input asp-for="Mail.FromName" type="text" maxlength="64" placeholder="VelaShell 统一认证" />
+                        </div>
+                    </div>
+                </div>
+                <div class="card-actions">
+                    <span class="hint">口令经 DataProtection 加密后存库,页面上永不回显。</span>
+                    <button type="submit" class="btn btn-primary" data-busy-text="正在保存…">保存发信设置</button>
+                </div>
+            </form>
+
+            <div class="subsection">
+                <h3>发一封测试信</h3>
+                @if (!string.IsNullOrEmpty(Model.TestError))
+                {
+                    <p class="notice error" role="alert">@await Html.PartialAsync("_Icon", "alert") <span>没发出去:@Model.TestError</span></p>
+                }
+                <form method="post" asp-page-handler="MailTest" class="inline-form" data-submit-once>
+                    <div class="control">
+                        @await Html.PartialAsync("_Icon", "mail")
+                        <input name="testTo" type="email" value="@Model.TestTo" required placeholder="收件地址" aria-label="测试信收件地址" />
+                    </div>
+                    <button type="submit" class="btn btn-secondary" data-busy-text="正在发送…" disabled="@(!Model.MailEnabled)">
+                        @await Html.PartialAsync("_Icon", "send") 发送
+                    </button>
+                </form>
+                <span class="hint">用的是<strong>已保存</strong>的设置。改了上面的表单要先保存再测。</span>
+            </div>
+
+            @if (Model.Stored.Mail is not null)
+            {
+                <form method="post" asp-page-handler="MailReset" class="reset-form" data-confirm="恢复后,发信设置改回环境变量 / appsettings 里配的那套。确定吗?">
+                    <button type="submit" class="link-button">@await Html.PartialAsync("_Icon", "rotate") 恢复为部署配置</button>
+                </form>
+            }
+        </section>
+
+        <section class="card" id="registration">
+            <div class="card-title">
+                <div class="card-title-row">
+                    <h2>注册与口令</h2>
+                    <span class="chip @(Model.Stored.Registration is null ? "chip-muted" : "chip-accent")">@SourceLabel(Model.Stored.Registration is not null)</span>
+                </div>
+                <p>
+                    关掉自助注册之后,注册页只显示"本部署不开放注册"。这不影响下游限制访问 ——
+                    能进哪个服务始终由那个服务自己的 sub 白名单决定。
+                </p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(Model.RegistrationError))
+            {
+                <p class="notice error" role="alert">@await Html.PartialAsync("_Icon", "alert") <span>@Model.RegistrationError</span></p>
+            }
+
+            <form method="post" asp-page-handler="Registration" data-submit-once>
+                <div class="field">
+                    <label class="check"><input asp-for="Registration.AllowSelfRegistration" /> 开放自助注册</label>
+                </div>
+                <div class="three-col">
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Registration.MinimumPasswordLength">口令最小长度</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "lock")
+                            <input asp-for="Registration.MinimumPasswordLength" type="number" min="6" max="128" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Registration.PasswordResetLifetimeMinutes">重置链接有效期(分钟)</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "clock")
+                            <input asp-for="Registration.PasswordResetLifetimeMinutes" type="number" min="5" max="1440" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Registration.PasswordResetResendIntervalMinutes">重发间隔(分钟)</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "rotate")
+                            <input asp-for="Registration.PasswordResetResendIntervalMinutes" type="number" min="0" max="60" />
+                        </div>
+                    </div>
+                </div>
+                <div class="card-actions">
+                    <span class="hint">重发间隔挡的是"拿找回口令当免费邮件炮台"的滥用。</span>
+                    <button type="submit" class="btn btn-primary" data-busy-text="正在保存…">保存</button>
+                </div>
+            </form>
+
+            @if (Model.Stored.Registration is not null)
+            {
+                <form method="post" asp-page-handler="RegistrationReset" class="reset-form" data-confirm="恢复后,注册与口令策略改回部署配置。确定吗?">
+                    <button type="submit" class="link-button">@await Html.PartialAsync("_Icon", "rotate") 恢复为部署配置</button>
+                </form>
+            }
+        </section>
+
+        <section class="card" id="protection">
+            <div class="card-title">
+                <div class="card-title-row">
+                    <h2>防爆破</h2>
+                    <span class="chip @(Model.Stored.Protection is null ? "chip-muted" : "chip-accent")">@SourceLabel(Model.Stored.Protection is not null)</span>
+                </div>
+                <p>
+                    两道闸挡两种攻击:账号锁定挡"盯着一个账号猜口令";按来源 IP 限速挡撞库 ——
+                    拿一份泄露的账号口令表,每个账号只试一两次,永远碰不到锁定阈值。
+                </p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(Model.ProtectionError))
+            {
+                <p class="notice error" role="alert">@await Html.PartialAsync("_Icon", "alert") <span>@Model.ProtectionError</span></p>
+            }
+            @if (Model.Protection.MaxFailedAttempts == 0 || Model.Protection.FormPostsPerMinutePerIp == 0)
+            {
+                <p class="notice warn">
+                    @await Html.PartialAsync("_Icon", "alert")
+                    <span>有一道闸是关着的(填了 0)。那等于把对应的那种攻击的门开着。</span>
+                </p>
+            }
+
+            <form method="post" asp-page-handler="Protection" data-submit-once>
+                <div class="three-col">
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Protection.MaxFailedAttempts">连续失败几次锁定</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "shield")
+                            <input asp-for="Protection.MaxFailedAttempts" type="number" min="0" max="100" />
+                        </div>
+                        <span class="hint">0 = 不锁</span>
+                    </div>
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Protection.LockoutMinutes">锁定时长(分钟)</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "clock")
+                            <input asp-for="Protection.LockoutMinutes" type="number" min="1" max="1440" />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Protection.FormPostsPerMinutePerIp">每 IP 每分钟表单次数</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "server")
+                            <input asp-for="Protection.FormPostsPerMinutePerIp" type="number" min="0" max="1000" />
+                        </div>
+                        <span class="hint">0 = 不限;超出回 429</span>
+                    </div>
+                </div>
+
+                <div class="subsection">
+                    <h3>人机验证(工作量证明)</h3>
+                    @if (Model.CaptchaDeployDisabled)
+                    {
+                        <p class="notice warn">
+                            @await Html.PartialAsync("_Icon", "alert")
+                            <span>部署配置里 <code>Captcha__Enabled=false</code>,这是总闸:下面的开关保存了也不生效。</span>
+                        </p>
+                    }
+                    <div class="field">
+                        <label class="check"><input asp-for="Protection.CaptchaEnabled" /> 登录、注册、找回口令前要求人机验证</label>
+                        <span class="hint">
+                            浏览器要先算完一道题才能提交表单。正常用户在填表时后台就算完了;批量爆破每试一次都要付出同样的算力。
+                        </span>
+                    </div>
+                    <div class="field">
+                        <div class="field-head"><label asp-for="Protection.CaptchaDifficulty">难度(期望哈希次数)</label></div>
+                        <div class="control">
+                            @await Html.PartialAsync("_Icon", "hash")
+                            <input asp-for="Protection.CaptchaDifficulty" type="number" step="50000"
+                                   min="@VelaShell.Identity.Pages.Admin.IndexModel.MinCaptchaDifficulty"
+                                   max="@VelaShell.Identity.Pages.Admin.IndexModel.MaxCaptchaDifficulty" />
+                        </div>
+                        <span class="hint">
+                            默认 @VelaShell.Identity.Options.CaptchaOptions.DefaultDifficulty.ToString("N0")。求解耗时与难度大致成正比,手机比电脑慢;调高前先用手机试一下。
+                        </span>
+                    </div>
+                </div>
+
+                <div class="card-actions">
+                    <span class="hint">限速对后台表单同样生效,调得太低会把自己挡在外面。</span>
+                    <button type="submit" class="btn btn-primary" data-busy-text="正在保存…">保存</button>
+                </div>
+            </form>
+
+            @if (Model.Stored.Protection is not null)
+            {
+                <form method="post" asp-page-handler="ProtectionReset" class="reset-form" data-confirm="恢复后,防爆破参数改回部署配置。确定吗?">
+                    <button type="submit" class="link-button">@await Html.PartialAsync("_Icon", "rotate") 恢复为部署配置</button>
+                </form>
+            }
+        </section>
+
+        @if (Model.Stored.UpdatedBy is not null)
+        {
+            <p class="hint foot-note">
+                最近一次修改:<time datetime="@Model.Stored.UpdatedAt.ToString("O")">@Model.Stored.UpdatedAt.ToString("yyyy-MM-dd HH:mm") UTC</time>,
+                管理员 <code>@Model.Stored.UpdatedBy</code>
+            </p>
+        }
+    </div>
+</div>

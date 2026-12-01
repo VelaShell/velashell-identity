@@ -24,7 +24,7 @@ public readonly record struct PasswordResetIssue(string? Token, bool Throttled)
 ///   <item><description>校验一律走"散列查库",不接受任何按 subject 反查的捷径 —— 那等于允许猜账号。</description></item>
 /// </list>
 /// </summary>
-public sealed class PasswordResetStore(IMongoDatabase database, IOptions<AccountOptions> options)
+public sealed class PasswordResetStore(IMongoDatabase database, IOptionsMonitor<AccountOptions> options)
 {
     private readonly IMongoCollection<PasswordResetToken> _tokens =
         database.GetCollection<PasswordResetToken>("password_resets");
@@ -55,7 +55,7 @@ public sealed class PasswordResetStore(IMongoDatabase database, IOptions<Account
     public async Task<PasswordResetIssue> IssueAsync(string subject, CancellationToken cancel = default)
     {
         DateTime now = DateTime.UtcNow;
-        DateTime since = now - options.Value.PasswordResetResendInterval;
+        DateTime since = now - options.CurrentValue.PasswordResetResendInterval;
         long recent = await _tokens.CountDocumentsAsync(
             t => t.Subject == subject && t.UsedAt == null && t.CreatedAt > since,
             new CountOptions { Limit = 1 }, cancel);
@@ -72,7 +72,7 @@ public sealed class PasswordResetStore(IMongoDatabase database, IOptions<Account
             Subject = subject,
             TokenHash = Hash(token),
             CreatedAt = now,
-            ExpiresAt = now + options.Value.PasswordResetLifetime
+            ExpiresAt = now + options.CurrentValue.PasswordResetLifetime
         }, cancellationToken: cancel);
         return new(token, false);
     }

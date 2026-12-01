@@ -40,7 +40,7 @@ public readonly record struct RegistrationResult(IdentityAccount? Account, strin
 /// MongoDB 的抽象。市场需要的只有"建账号、验口令、防爆破"三件事,直接落在集合上更清楚。
 /// 唯独口令散列复用框架的 <see cref="PasswordHasher{TUser}" /> —— 自己写散列是最不该做的事。
 /// </summary>
-public sealed partial class AccountStore(IMongoDatabase database, IOptions<AccountOptions> options)
+public sealed partial class AccountStore(IMongoDatabase database, IOptionsMonitor<AccountOptions> options)
 {
     private readonly IMongoCollection<IdentityAccount> _accounts = database.GetCollection<IdentityAccount>("accounts");
     private readonly PasswordHasher<IdentityAccount> _hasher = new();
@@ -120,6 +120,59 @@ public sealed partial class AccountStore(IMongoDatabase database, IOptions<Accou
                               .FirstOrDefaultAsync(cancel);
     }
 
+    /// <summary>
+    /// 管理后台的账号列表:按用户名、邮箱(子串,不分大小写)或 sub(精确)查,新注册的在前。
+    /// 关键词按字面匹配 —— 先转义再拼正则,后台的搜索框不该能递进一个能把库跑满的表达式。
+    /// </summary>
+    public async Task<(IReadOnlyList<IdentityAccount> Items, long Total)> SearchAsync(string? keyword, int page, int pageSize,
+                                                                                    CancellationToken cancel = default)
+    {
+        FilterDefinitionBuilder<IdentityAccount> filter = Builders<IdentityAccount>.Filter;
+        FilterDefinition<IdentityAccount> query = FilterDefinition<IdentityAccount>.Empty;
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            BsonRegularExpression pattern = new(Regex.Escape(Normalize(keyword)));
+            query = filter.Or(filter.Regex(a => a.NormalizedUserName, pattern), filter.Regex(a => a.NormalizedEmail, pattern));
+            if (ObjectId.TryParse(keyword.Trim(), out _))
+            {
+                query = filter.Or(query, filter.Eq(a => a.Id, keyword.Trim()));
+            }
+        }
+
+        long total = await _accounts.CountDocumentsAsync(query, cancellationToken: cancel);
+        List<IdentityAccount> items = await _accounts.Find(query)
+                                                     .SortByDescending(a => a.CreatedAt)
+                                                     .Skip(Math.Max(0, page - 1) * pageSize)
+                                                     .Limit(pageSize)
+                                                     .ToListAsync(cancel);
+        return (items, total);
+    }
+
+    /// <summary>
+    /// 停用或启用。停用时同时换安全戳:会话 cookie 与刷新令牌在下一次请求 / 续期时就对不上了,
+    /// 不必等它们自然过期(停用本身也会被那两处检查到,换戳是第二道保险)。
+    /// </summary>
+    public async Task SetDisabledAsync(string id, bool disabled, CancellationToken cancel = default)
+    {
+        UpdateDefinition<IdentityAccount> update = Builders<IdentityAccount>.Update.Set(a => a.IsDisabled, disabled);
+        if (disabled)
+        {
+            update = update.Set(a => a.SecurityStamp, Guid.NewGuid().ToString("N"));
+        }
+        await _accounts.UpdateOneAsync(a => a.Id == id, update, cancellationToken: cancel);
+    }
+
+    /// <summary>解除锁定并清零失败计数。</summary>
+    public async Task UnlockAsync(string id, CancellationToken cancel = default) =>
+        await _accounts.UpdateOneAsync(a => a.Id == id,
+            Builders<IdentityAccount>.Update.Set(a => a.AccessFailedCount, 0).Set(a => a.LockoutEndsAt, null),
+            cancellationToken: cancel);
+
+    /// <summary>记下新的头像版本;<c>null</c> 表示已移除头像。</summary>
+    public async Task SetAvatarVersionAsync(string id, string? version, CancellationToken cancel = default) =>
+        await _accounts.UpdateOneAsync(a => a.Id == id,
+            Builders<IdentityAccount>.Update.Set(a => a.AvatarVersion, version), cancellationToken: cancel);
+
     /// <summary>集合里一个账号都没有?播种首个管理账号时用它判断。</summary>
     public async Task<bool> IsEmptyAsync(CancellationToken cancel = default) =>
         await _accounts.CountDocumentsAsync(FilterDefinition<IdentityAccount>.Empty,
@@ -137,9 +190,9 @@ public sealed partial class AccountStore(IMongoDatabase database, IOptions<Accou
         {
             return new(null, "用户名只能用字母、数字、下划线、点或连字符,长度 3~32 位。");
         }
-        if (string.IsNullOrEmpty(password) || password.Length < options.Value.MinimumPasswordLength)
+        if (string.IsNullOrEmpty(password) || password.Length < options.CurrentValue.MinimumPasswordLength)
         {
-            return new(null, $"口令至少 {options.Value.MinimumPasswordLength} 位。");
+            return new(null, $"口令至少 {options.CurrentValue.MinimumPasswordLength} 位。");
         }
         // 邮箱是必填项。页面上有 [Required] + [EmailAddress],这里是后端的兜底 ——
         // 播种首个账号和将来任何非页面的建号路径都走这个方法,校验不能只长在表单上。
@@ -306,17 +359,17 @@ public sealed partial class AccountStore(IMongoDatabase database, IOptions<Accou
     private async Task RegisterFailureAsync(IdentityAccount account, CancellationToken cancel)
     {
         int failures = account.AccessFailedCount + 1;
-        bool lockout = options.Value.MaxFailedAttempts > 0 && failures >= options.Value.MaxFailedAttempts;
+        bool lockout = options.CurrentValue.MaxFailedAttempts > 0 && failures >= options.CurrentValue.MaxFailedAttempts;
 
         await _accounts.UpdateOneAsync(a => a.Id == account.Id,
             Builders<IdentityAccount>.Update
                                    .Set(a => a.AccessFailedCount, lockout ? 0 : failures)
-                                   .Set(a => a.LockoutEndsAt, lockout ? DateTime.UtcNow + options.Value.LockoutDuration : null),
+                                   .Set(a => a.LockoutEndsAt, lockout ? DateTime.UtcNow + options.CurrentValue.LockoutDuration : null),
             cancellationToken: cancel);
 
         if (lockout)
         {
-            account.LockoutEndsAt = DateTime.UtcNow + options.Value.LockoutDuration;
+            account.LockoutEndsAt = DateTime.UtcNow + options.CurrentValue.LockoutDuration;
         }
     }
 

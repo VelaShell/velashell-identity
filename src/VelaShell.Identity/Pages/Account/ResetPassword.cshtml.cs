@@ -17,7 +17,7 @@ namespace VelaShell.Identity.Pages.Account;
 public sealed class ResetPasswordModel(
     AccountStore accounts,
     PasswordResetStore resets,
-    IOptions<AccountOptions> options,
+    IOptionsMonitor<AccountOptions> options,
     ILogger<ResetPasswordModel> logger) : PageModel
 {
     /// <summary>链接里带的一次性令牌。</summary>
@@ -35,7 +35,7 @@ public sealed class ResetPasswordModel(
     public string? Error { get; private set; }
 
     /// <summary>口令下限,提示语与强度条要用。</summary>
-    public int MinimumPasswordLength => options.Value.MinimumPasswordLength;
+    public int MinimumPasswordLength => options.CurrentValue.MinimumPasswordLength;
 
     /// <summary>打开链接。先验令牌,过期或用过的直接给结论,别让人白填一遍表单。</summary>
     public async Task OnGetAsync(CancellationToken cancel) =>

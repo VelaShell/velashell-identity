@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using VelaShell.Identity.Accounts;
+using VelaShell.Identity.Captcha;
 using VelaShell.Identity.Mail;
 using VelaShell.Identity.Options;
 
@@ -20,10 +21,17 @@ public sealed class ForgotPasswordModel(
     AccountStore accounts,
     PasswordResetStore resets,
     EmailSender mail,
-    IOptions<AccountOptions> options,
+    IOptionsMonitor<AccountOptions> options,
     IOptions<IdentityServerOptions> server,
+    CaptchaService captcha,
     ILogger<ForgotPasswordModel> logger) : PageModel
 {
+    /// <summary>
+    /// 人机验证没过。只有这一种情况会让页面说出"受理了"以外的话 ——
+    /// 它与填的是哪个邮箱毫无关系,所以不构成账号枚举。
+    /// </summary>
+    public string? Error { get; private set; }
+
     /// <summary>表单字段。</summary>
     [BindProperty]
     public ForgotInput Input { get; set; } = new();
@@ -35,7 +43,7 @@ public sealed class ForgotPasswordModel(
     public bool MailEnabled => mail.Enabled;
 
     /// <summary>链接有效期,提示语里要用。</summary>
-    public TimeSpan Lifetime => options.Value.PasswordResetLifetime;
+    public TimeSpan Lifetime => options.CurrentValue.PasswordResetLifetime;
 
     /// <summary>渲染页面。</summary>
     public void OnGet()
@@ -47,6 +55,11 @@ public sealed class ForgotPasswordModel(
     {
         if (!MailEnabled)
         {
+            return Page();
+        }
+        if (!await captcha.VerifyAsync(Request.Form[CaptchaService.FormField], cancel))
+        {
+            Error = CaptchaService.FailedMessage;
             return Page();
         }
         if (!ModelState.IsValid)

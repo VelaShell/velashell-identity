@@ -123,6 +123,17 @@ services:
       - Accounts__Bootstrap__UserName=${BOOTSTRAP_USER:-}
       - Accounts__Bootstrap__Password=${BOOTSTRAP_PASSWORD:-}
       - Accounts__Bootstrap__Email=${BOOTSTRAP_EMAIL:-}
+      # ---- 管理后台(/admin)----
+      # 认证服务自己的管理员 sub,只认配置、不进库;留空 = 谁都进不了后台(fail-closed)。
+      # 要多个管理员就接着加 Admin__Subjects__1 …。后台能改的发信 / 注册 / 防爆破设置存在库里,
+      # 保存即生效,并**覆盖**下面这些环境变量,直到在后台点「恢复为部署配置」。
+      - Admin__Subjects__0=${ADMIN_SUBJECT:-}
+      # ---- 人机验证(Cap 工作量证明,登录 / 注册 / 找回口令)----
+      # 在本进程里校验,不需要额外的服务。CAPTCHA_ENABLED 是**总闸**:设成 false 就彻底关掉,
+      # 后台的开关盖不过它 —— 万一验证出故障把所有人(包括管理员)挡在登录页外,改它重启就能恢复。
+      # 难度可在后台调,这里只是默认值。
+      - Captcha__Enabled=${CAPTCHA_ENABLED:-true}
+      - Captcha__Difficulty=${CAPTCHA_DIFFICULTY:-1000000}
       # ---- 发信(找回口令)----
       # MAIL_HOST 留空 = 本部署不发信,找回口令页会直说"没开通,请联系管理员",
       # 而不是假装发出了一封信让人干等。

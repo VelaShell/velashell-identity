@@ -87,6 +87,13 @@ dotnet build VelaShell.Identity.slnx
   管理方式 —— 别去手工改 MongoDB,那会造出配置与库不一致的第三种状态。
 - **回跳白名单是防钓鱼的第一道闸**,新客户端的 `RedirectUris` 必须锁死在它自己的域名上。
 - **`_id` 就是 `sub`,一经签发不可更改**:下游存的归属关系全指向它。
+- **管理后台(`/admin`)的管理员只认 `Admin:Subjects` 配置**,不进库、不进令牌。
+  后台保存的发信 / 注册 / 防爆破设置存在 `settings` 集合,整节覆盖部署配置(见 README「管理后台」)。
+  因此读 `MailOptions` / `AccountOptions` 一律用 `IOptionsMonitor<T>.CurrentValue` ——
+  `IOptions<T>` 是启动时的快照,看不到后台的修改。
+- **人机验证(Cap)在本进程里校验**,HashWX 靠 Wasmtime 跑 `wwwroot/lib/cap/hashwx.wasm`(与浏览器端同一个文件)。
+  升级 `cap-widget` 时 `wwwroot/lib/cap/` 下的脚本与两个 wasm 必须配套地一起换;`Captcha:Enabled` 是总闸,
+  后台开关盖不过它 —— 这是登录出故障时的唯一应急出口,别把它改成可被库内设置覆盖。
 
 ### 留在本仓库的文档
 
