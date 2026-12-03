@@ -2,6 +2,23 @@
 
 > 给 AI 代理与新加入者的操作约定。**动手之前先读完本文件,以及它指向的文档。**
 
+## 零、红线速查
+
+> 最容易被漏掉的硬规则:动手前逐条对照,提交前再对一遍。细则见后文各节,与后文冲突时以后文为准。
+
+1. **提交信息与 PR 描述不附加 AI 工具署名**:不加 `Co-Authored-By: Claude …`,也不加 `🤖 Generated with Claude Code` 之类的行。
+2. **改了行为、接口、配置项、命令行、构建流程或版本纪律,必须同时在 velashell-docs 提 PR**(`zh/` 与 `en/` 一起改,两个 PR 正文互相引用)。
+3. **三个值别「顺手统一命名」**:`SetApplicationName` 的 `velashell-market-identity`(改了所有人被登出)、连接串库名 `velashell-identity`(改了所有账号消失)、`Identity:Issuer`(改了所有已发令牌失效)。名字里的 market 是历史包袱,不是笔误。
+4. **本服务只认证、不授权**:每个下游一个独立 scope,不复用;`_id` 就是 `sub`,签发后不可更改。
+5. **回跳白名单是防钓鱼的第一道闸**:新客户端的 `RedirectUris` 必须锁死在它自己的域名上。
+6. **不要手工改 MongoDB**:客户端与 scope 靠配置覆盖进库,唯一的管理方式是改配置再重启。
+7. **读 `MailOptions` / `AccountOptions` 一律用 `IOptionsMonitor<T>.CurrentValue`**,`IOptions<T>` 是启动快照,看不到后台设置的修改。
+8. **`Captcha:Enabled` 是总闸,后台开关盖不过它**,不要改成可被库内设置覆盖;升级 `cap-widget` 时 `wwwroot/lib/cap/` 下的脚本与两个 wasm 必须一起换。
+9. **镜像由 SDK 直接产出,没有 Dockerfile**:改了代码要重跑 `build/Publish-Image.ps1`;`LocalRegistry` 留空会把镜像发去 WSL 容器存储,`ContainerUser` 不写则以 root 运行;`identity-keys` 卷丢了等于换签发者,要进备份。
+10. **本仓库没有 CI,也没有测试工程**:改动要自己在本地用 `docker compose up -d` 把登录、注册、令牌流程走一遍。
+11. **密钥与连接串只放 `.env`(已被 .gitignore 忽略),要改默认值就改 `.env.example`**,不要把真实值提交进库。
+12. **`dev` 上没有未合并的 PR 时,一律直接在 `dev` 提交,并从 `dev` 创建 PR 合并到 `main`**,不要为此另开 `feat/xxx` / `fix/xxx` 分支;PR 描述写明主要改动,以及是否涉及文档(涉及则附文档链接)。
+
 ## 一、开工前必读:velashell-docs
 
 VelaShell 生态的**全部文档**集中在一个仓库:
@@ -103,3 +120,4 @@ dotnet build VelaShell.Identity.slnx
 ### 提交约束
 
 - **所有提交信息与 PR 描述都不要附加 Claude Code 等 AI 工具的作者信息** —— 不加 `Co-Authored-By: Claude …` 行,也不加 `🤖 Generated with Claude Code` 之类的署名。VelaShell 下所有仓库一致适用。
+- **`dev` 分支上没有未合并的 PR 时,提交与建 PR 都走 `dev`**:直接在 `dev` 上提交,再从 `dev` 创建 PR 合并到 `main`,无需另开分支来合并。只有 `dev` 上已经有未合并的 PR、需要并行处理另一件独立的事时,才按 `feat/xxx` / `fix/xxx` 另开分支(`xxx` 为简短英文描述,不许用中文)。
