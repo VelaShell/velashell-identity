@@ -55,9 +55,8 @@ services:
   # 这里拿**同一个镜像**以 root 跑一次 chown 就退出 —— 不额外引入 busybox 之类的镜像。
   identity-keys-init:
     image: ${IDENTITY_IMAGE:-velashell/identity:latest}
-    build:
-      context: .
-      dockerfile: src/VelaShell.Identity/Dockerfile
+    # 复用 identity 构建或拉取的镜像，不单独构建或拉取同名标签。
+    pull_policy: never
     container_name: velashell-identity-keys-init
     user: "0:0"
     entrypoint: ["sh", "-c", "chown -R 1654:1654 /keys"]
