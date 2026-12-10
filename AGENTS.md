@@ -14,7 +14,7 @@
 6. **不要手工改 MongoDB**:客户端与 scope 靠配置覆盖进库,唯一的管理方式是改配置再重启。
 7. **读 `MailOptions` / `AccountOptions` 一律用 `IOptionsMonitor<T>.CurrentValue`**,`IOptions<T>` 是启动快照,看不到后台设置的修改。
 8. **`Captcha:Enabled` 是总闸,后台开关盖不过它**,不要改成可被库内设置覆盖;升级 `cap-widget` 时 `wwwroot/lib/cap/` 下的脚本与两个 wasm 必须一起换。
-9. **镜像由 SDK 直接产出,没有 Dockerfile**:改了代码要重跑 `build/Publish-Image.ps1`;`LocalRegistry` 留空会把镜像发去 WSL 容器存储,`ContainerUser` 不写则以 root 运行;`identity-keys` 卷丢了等于换签发者,要进备份。
+9. **镜像由 Dockerfile 构建**：脚本与 Compose 使用仓库根上下文，`identity-keys` 卷必须备份。
 10. **本仓库没有 CI,也没有测试工程**:改动要自己在本地用 `docker compose up -d` 把登录、注册、令牌流程走一遍。
 11. **密钥与连接串只放 `.env`(已被 .gitignore 忽略),要改默认值就改 `.env.example`**,不要把真实值提交进库。
 12. **`dev` 上没有未合并的 PR 时,一律直接在 `dev` 提交,并从 `dev` 创建 PR 合并到 `main`**,不要为此另开 `feat/xxx` / `fix/xxx` 分支;PR 描述写明主要改动,以及是否涉及文档(涉及则附文档链接)。
@@ -66,17 +66,11 @@ VelaShell 生态的 OIDC 授权服务器(OpenIddict + MongoDB)。账号、登录
 ### 跑起来
 
 ```bash
-pwsh ./build/Publish-Image.ps1   # 仓库里没有 Dockerfile,镜像是 SDK 直接出的
-docker compose up -d             # compose 只跑不造;compose 自带 MongoDB,能独立跑
+docker compose up -d --build
 dotnet build VelaShell.Identity.slnx
 ```
 
-镜像的一切(名字、标签、基础镜像、非 root 用户、暴露端口)只在
-`src/VelaShell.Identity/VelaShell.Identity.csproj` 的「容器」段里定义。
-改了代码不重跑发布脚本的话,`docker compose up -d` 起的还是旧镜像。
-动那一段之前先读 README 里「SDK 容器发布的两个默认值」——
-`LocalRegistry` 留空会把镜像发去 WSL 的容器存储,`ContainerUser` 不写则镜像是 root 跑的。
-导出与推 Harbor:`-Archive` / `-Push`,见 `build/Publish-Image.ps1` 的帮助。
+基础镜像、用户与端口见 `src/VelaShell.Identity/Dockerfile`。导出与推 Harbor:`-Archive` / `-Push`,见 `build/Publish-Image.ps1` 的帮助。
 镜像名是 `velashell/identity` —— 第一段是 Harbor 上的项目名(`harbor.easilynet.top/velashell`),
 认证与市场共用它,所以不能改成单段名字。部署机用 `.env` 的 `IDENTITY_IMAGE` 指向远端镜像。
 
